@@ -8,7 +8,20 @@ struct ControlRecovery {
     enum Action: Equatable { case poll, reopenContext, replaceDriver }
     private(set) var attempt = 0
     private var next = 0.0
-    var paused: Bool { attempt >= 3 }
+    // A healthy foreground reader says nothing about the separate touch channel.
+    private(set) var touchPending = false
+    private(set) var touchFailures = 0
+    private var nextTouch = 0.0
+    var paused: Bool { attempt >= 3 || touchPending }
+    mutating func requestTouch() {
+        touchPending = true
+    }
+    func canCheckTouch(at now:Double) -> Bool { now >= nextTouch }
+    mutating func touchFailed(at now:Double) {
+        touchPending = true
+        touchFailures += 1
+        nextTouch = now + min(15,Double(touchFailures) * 2)
+    }
     static let expiry = 2.4
     mutating func step(at now: Double, lastValid: Double) -> Action {
         guard now - lastValid >= Self.expiry, now >= next else { return .poll }

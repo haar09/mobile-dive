@@ -17,9 +17,8 @@ char *flight_context_read(FlightContext *, RRDevice *, uint32_t timeout_ms);
 // What the app in front calls its controls and where they are, for the AI on
 // this phone. Never what was typed. Same rules as flight_context_read.
 char *flight_context_names(FlightContext *, RRDevice *, uint32_t timeout_ms);
-// Ends iOS's helper for these lookups after it stopped answering. iOS starts it
-// again with the next lookup. False when that wasn't possible.
-bool flight_context_heal(RRDevice *);
+// Explicit MD-60 repair only. No caller-supplied target or signal.
+bool flight_context_restart_service(RRDevice *);
 
 // Which of the phone's own screens is lit, its size and how it is turned. Safe
 // beside inputs. Notes a fold, so the next touch goes to the lit screen.
@@ -27,6 +26,8 @@ char *flight_screen_read(RRDevice *, uint32_t timeout_ms);
 
 // Open the touch and key channels before the first action. Sends no input.
 bool flight_warm(RRDevice *);
+// Reopen only this connection's touch channel. Sends no input.
+bool flight_refresh_touch(RRDevice *);
 
 // App names, read once per session and matched here. Safe beside inputs. Free
 // after the last lookup has returned.

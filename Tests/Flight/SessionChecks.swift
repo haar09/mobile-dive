@@ -115,6 +115,29 @@ import zlib
         }
         let click:[String:Any]=["type":"computer.click","x":360,"y":230]
         let enter:[String:Any]=["type":"computer.press","key":"enter"]
+        // A screen keyboard can receive several clicks in one packet. Keep
+        // distinct presses of the same key, but never replay the same ID.
+        let keys=TestSession()
+        keys.frame=fixture
+        keys.present()
+        keys.perform={try await keys.deliver($0,id:keys.ticket)}
+        let key:[String:Any]=["type":"computer.click","x":240,"y":1090]
+        let letters=[command("a1",key),command("a2",key),command("a2",key),
+                     command("b",["type":"computer.click","x":370,"y":1110])]
+        try await keys.message(["type":"computer.commands","updates":letters])
+        let hits=keys.driver!.times
+        precondition(hits.count==3 && keys.taps==3)
+        precondition(zip(hits.dropFirst(),hits).allSatisfy{$0-$1 >= 0.04},"key taps overlap")
+        // If the display goes blank while a field takes focus, no text leaves.
+        let hidden=TestSession()
+        hidden.frame=fixture
+        hidden.present()
+        hidden.tapped=hidden.now
+        let blank=sample([])
+        let cover=Task {hidden.frame=blank}
+        let sent=try await hidden.deliver(.text("test"),id:hidden.ticket)
+        await cover.value
+        precondition(!sent && hidden.driver!.attempts==0)
         func send(_ updates:[[String:Any]],_ expected:[String]) async throws {
             test.channel?.messages.removeAll()
             try await test.message(["type":"computer.commands","updates":updates])
@@ -130,7 +153,12 @@ import zlib
             let words=String(repeating:"dive ",count:60)
             try await long.message(["type":"computer.commands","updates":[command("long",["type":"computer.text","text":words])]])
             precondition(long.receipts["long"]?["status"] as? String==(cut ? "failed":"succeeded"))
-            precondition(pieces.count==(cut ? 1:3))
+            precondition(pieces.count==(cut ? 1:8))
+            let typed=pieces.map { gesture -> String in
+                guard case .text(let piece)=gesture else {preconditionFailure()}
+                return piece
+            }.joined()
+            precondition(typed == (cut ? String(words.prefix(40)):words))
         }
         // A move changes only the virtual cursor. If it fails, the next
         // click needs its own coordinates and a recent frame.
@@ -183,6 +211,23 @@ import zlib
             precondition(point.sentAt==0 && point.cursor.point==nil)
         }
         print("Passed rejected moves, absolute clicks, missing coordinates and stale frames")
+        // A burst during a refresh must not keep invalidating the frame in progress.
+        // Commands queued before it was shown must never run on the refreshed view.
+        let burst=TestSession()
+        var delivered=0
+        burst.perform={_ in delivered+=1;return true}
+        burst.present()
+        burst.fence()
+        let waitingSince=burst.fenceAt
+        for n in 0..<8 {try await burst.message(ready(["early\(n)"]))}
+        precondition(burst.fenceAt==waitingSince && burst.sentAt==0 && delivered==0)
+        let queued=Incoming(bytes:try JSONSerialization.data(withJSONObject:ready(["queued"])),arrival:burst.now)
+        burst.present()
+        try await burst.receive(queued)
+        precondition(delivered==0 && burst.sentAt>0)
+        try await burst.message(ready(["fresh","fresh"]))
+        precondition(delivered==1 && burst.receipts["fresh"]?["status"] as? String=="succeeded")
+        print("Passed refresh during repeated taps, stale queue rejection and no replay")
         test.present()
         try await send([
             command("address",["type":"computer.click","x":360,"y":1100]),
@@ -198,7 +243,7 @@ import zlib
         let driver=test.driver!
         precondition(driver.reads==0)
         // Typing waits for a field tapped a moment ago to take focus.
-        precondition(driver.times[1]-driver.times[0]>=0.19 && driver.times[2]-driver.times[1]<0.1)
+        precondition(driver.times[1]-driver.times[0]>=0.34 && driver.times[2]-driver.times[1]<0.1)
         // Scrolls may follow each other. A tap chosen before them may not.
         let scroll:[String:Any]=["type":"computer.scroll","dy":-8]
         test.present()
@@ -209,11 +254,20 @@ import zlib
         for (n,mode) in [TestDriver.Outcome.changed,.uncertain].enumerated() {
             driver.result=mode
             try await send([command("fail\(n)",click),command("dependent\(n)",enter)],["failed","failed"])
+            precondition(test.touchRefreshes == n)
             test.present()
             driver.result = .sent
             try await send([command("fail\(n)",click),command("new\(n)",click)],["failed","succeeded"])
         }
         precondition(test.events==7 && driver.attempts==9)
+        precondition(test.touchRefreshes==1)
+        var summary=test.tapSummary
+        summary.collect(test.counters)
+        summary.collect(["fail-click-bounds":2])
+        let note=summary.description(sent:test.taps)
+        precondition(note.contains("Delivery uncertain · 1") && note.contains("Cancelled before sending · 1"))
+        precondition(note.contains("Invalid target · 2") && note.contains("Screen changed · 1"))
+        precondition(TapSummary().description(sent:0)=="Skydive requested no taps.")
         try await test.message(["type":"computer.safety.started"])
         try await send([command("during",click)],["failed"])
         try await test.message(["type":"computer.safety.finished","outcome":"blocked"])
@@ -232,6 +286,24 @@ import zlib
         try await send([command("outside",["type":"computer.click","x":721,"y":120])],["failed"])
         precondition(test.counters["fail-click-bounds"]==1 && test.counters["blocked"]==1)
         precondition(test.counters["fail-click-delivery"]==3 && test.counters["fail-click-checking"]==1)
+        var report=test.tapSummary
+        report.collect(test.counters)
+        let detail=report.description(sent:test.taps)
+        precondition(detail.contains("No visible screen · 1") && detail.contains("Safety check in progress · 1"))
+        precondition(!detail.contains("Other taps skipped"))
+        // The same old total can hide several distinct causes. A failed
+        // delivery has both a session counter and one local reason.
+        var counts=TapSummary()
+        counts.collect(["fail-click-bounds":1,"fail-click-checking":2,"fail-click-expired":1,
+                        "fail-click-unsupported":1,"fail-click-inactive":1,"fail-click-delivery":2])
+        counts.record(.repairing)
+        counts.record(.busy)
+        let rows=counts.description(sent:4).components(separatedBy:"\n")
+        precondition(rows.last?.contains("Check connection")==true)
+        precondition(rows.dropLast().sorted()==[
+            "Sent to iOS · 4","Invalid target · 1","Safety check in progress · 2","Request expired · 1",
+            "Unsupported gesture · 1","Session inactive · 1","Controls reconnecting · 1","Another input in progress · 1"
+        ].sorted())
         test.present()
         // A switch needs no lookup and starts a new view at its first frame.
         let home:[String:Any]=["type":"computer.press","key":"home"]
@@ -303,6 +375,7 @@ extension SessionChecks {
         busy.present();busy.repairing=true
         let held=try await busy.deliver(.tap(0.5,0.5),id:busy.ticket), left=try await busy.deliver(.home,id:busy.ticket)
         precondition(!held && left)
+        precondition(busy.tapSummary.description(sent:0).contains("Controls reconnecting · 1"))
         // After that it turns down one message. The call goes on.
         let test=TestSession()
         test.frame=sample([("apple.com",0.08)],light:true)
@@ -491,6 +564,7 @@ final class TestDriver {
 }
 // On the main actor like PhoneSession, whose code runs in here.
 @MainActor final class TestSession {
+    let brain=Brain.skydive
     var counters=[String:Int]()
     var onStep:((SessionStep)->Void)?
     var scrolling=false
@@ -539,6 +613,9 @@ final class TestDriver {
     var onAnswer:((String)->Void)?
     var rejected=0,taps=0,events=0,switches=0,latencies=[Int]()
     func refuse(_ why:@autoclosure ()->String)->Bool {rejected+=1;return false}
+    var tapSummary=TapSummary()
+    var touchRefreshes=0
+    func requestTouchRefresh(){touchRefreshes+=1}
     func check(_ id:UUID)throws {precondition(id==ticket)}
     /// The controls are being repaired. The screen still arrives.
     var repairing=false
@@ -547,17 +624,18 @@ final class TestDriver {
     /// What the frame sender does with the latest capture.
     func pump(){
         scene.presented(revision,captured:min(lastFrameAt,now),now:now)
-        sentAt=now
+        frameSent(started:now)
     }
     func present(){
         now+=0.1
         scene.update(revision,after:now-0.01)
         scene.presented(revision,captured:now,now:now)
-        sentAt=now
+        frameSent(started:now)
     }
     func message(_ obj:[String:Any],step:Double=0.01)async throws {
         now+=step
         try await handle(Incoming(bytes:JSONSerialization.data(withJSONObject:obj),arrival:now))
     }
+    func receive(_ incoming:Incoming)async throws {try await handle(incoming)}
     // The test script inserts the production functions here.
 }

@@ -24,7 +24,10 @@ import Foundation
         precondition(ControlVPN.maySwitch(in: defaults))
         precondition(requests.take() == nil)
         precondition(DiveControlIntent.supportedModes == .background)
-        precondition(DiveControlIntent.allowedExecutionTargets == .main)
+        if #available(macOS 27.0, *) {
+            precondition(DiveControlIntent.allowedExecutionTargets == .main)
+            precondition(StartSkydive.allowedExecutionTargets == .main)
+        }
         _ = try await DiveControlIntent(.start).perform()
         _ = try await DiveControlIntent(.stop).perform()
         _ = try await DiveControlIntent(.stop).perform()

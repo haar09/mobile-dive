@@ -41,7 +41,7 @@ struct SelfCheckView: View {
         case "help": HelpPage {}
         case "router": RouterPage(connect: {}, paste: { _ in nil }, close: {})
         case "settings", "settings-new":
-            SettingsPage(paired: kind == "settings", signedIn: kind == "settings", canSignIn: false, brain: .skydive, use: { _ in }, go: { _ in }, signOut: {}, close: {})
+            SettingsPage(paired: kind == "settings", signedIn: kind == "settings", canSignIn: false, brain: .skydive, lastTapReport: nil, use: { _ in }, go: { _ in }, signOut: {}, close: {})
         default:
             NavigationStack(path: .constant([kind])) { Color.clear.navigationDestination(for: String.self) { _ in inner } }
                 .foregroundStyle(FlightPalette.ink).tint(FlightPalette.ink)
@@ -125,6 +125,7 @@ enum MindLog { static func add(_ words: String) {}; static func woke() {} }
     @Published var phase: SoloPhase = .idle
     @Published var brain: Brain = PhoneMind.asked != nil ? .phone : .skydive
     func mindChanged() {}
+    let lastTapReport: String? = ProcessInfo.processInfo.arguments.contains("--test-tap-report") ? "Sent to iOS · 0\nDelivery uncertain · 2" : nil
     func use(_ next: Brain) { brain = next }
     func connect(key: String) async -> String? { "OpenRouter didn’t accept that key." }
     @Published var signedIn = ProcessInfo.processInfo.arguments.contains("--test-signed-in")
@@ -158,7 +159,7 @@ enum MindLog { static func add(_ words: String) {}; static func woke() {} }
         if args.contains("--test-not-found") { UserDefaults.standard.set(true, forKey: "flight.completedSetup") }
         guard let idx = args.firstIndex(of: "--test-preview"), args.indices.contains(idx + 1) else { return }
         let state = args[idx + 1]
-        let completed = ["ready", "warming", "sharing", "shared", "listening", "question", "asking", "reply", "interrupted"].contains(state)
+        let completed = ["ready", "warming", "sharing", "shared", "listening", "question", "asking", "stalled", "reply", "interrupted"].contains(state)
         // Any entry of the catalogue, such as fault-31.
         if state.hasPrefix("fault-") {
             UserDefaults.standard.set(false, forKey:"flight.completedSetup")
@@ -181,7 +182,8 @@ enum MindLog { static func add(_ words: String) {}; static func woke() {} }
         case "offline":
             phase = .waking; checking = true
             todo = ["Open Control Center and turn on **Airplane Mode**.", "Close Control Center and wait here.", "Turn Airplane Mode **off** again."]
-        case "listening", "question", "asking":
+        case "listening", "question", "asking", "stalled":
+            if state == "stalled" { controlsPaused = true; lastAnswer = "Another answer" }
             if state == "question" { lastAnswer = "The 7:30 and 8:15 tables are both free. Which one should I book?" }
             if state == "asking" { ask = OwnerAsk(["title": "Send “Running ten minutes late” to Sam in Messages"]) }
             phase = .live
@@ -217,10 +219,16 @@ enum MindLog { static func add(_ words: String) {}; static func woke() {} }
     func pairingChanged(){if needsPairing {didRepair=true}; fault=nil; needsPairing=false;readyForLogin=false;checked=false;supportStep = .idle}
     /// A still of one failure stays as it is.
     private var frozen = false
+    func repairScreenService(){
+        precondition(fault == .foreground && phase == .idle)
+        fault=nil;checked=true;readyForLogin=true
+    }
     func checkConnection(){
         if frozen {return}
-        fault=nil
-        if !didRepair && ProcessInfo.processInfo.arguments.contains("--test-repair") {
+        fault=nil;lastAnswer=nil
+        if ProcessInfo.processInfo.arguments.contains("--test-screen-stalled") {
+            fault = .foreground
+        } else if !didRepair && ProcessInfo.processInfo.arguments.contains("--test-repair") {
             needsPairing=true;fault = .pairingRejected
         } else if !didFail && ProcessInfo.processInfo.arguments.contains("--test-not-found") {
             didFail=true;fault = .notFound
@@ -247,6 +255,16 @@ enum MindLog { static func add(_ words: String) {}; static func woke() {} }
         phase = .sharing
     }
     func stop() { phase = .idle;checking=false;supportStep = .idle }
+    @Published var controlsPaused = false
+    func reconnectControls() {
+        precondition(phase == .live && ask == nil && !controlsPaused)
+        controlsPaused=true
+    }
+    func stopAndCheck() {
+        precondition(phase == .live && controlsPaused)
+        stop()
+        checkConnection()
+    }
     func signIn(_ next: Brain? = nil) {
         precondition(!signedIn && !signingIn && phase == .idle)
         if let next { use(next) }

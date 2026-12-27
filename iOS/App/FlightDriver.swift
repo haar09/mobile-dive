@@ -52,6 +52,13 @@ final class FlightDriver:@unchecked Sendable {
         }
         _=await (hands,apps)
     }
+    /// Runs behind any gesture in progress. Never sends a test tap.
+    func refreshTouch() async -> Bool {
+        await serial { [self] in
+            guard !stopped,let device=link.device else {return false}
+            return flight_refresh_touch(device) && !stopped
+        }
+    }
     struct Sweep:Sendable {
         var port:UInt16?=nil
         var tried=0, milliseconds=0
@@ -158,20 +165,27 @@ final class FlightDriver:@unchecked Sendable {
         return result
     }
     /// Drop a stalled read channel, retaining the paired connection and HID.
+    func releaseReader() async {
+        await run(on:looks) { [self] in
+            if !stopped,context != nil {resetReader()}
+        }
+    }
     func reopenContext() async -> FlightScene? {
         await run(on:looks) { [self] in
             guard !stopped,context != nil else {return nil}
             resetReader()
-            return read(1800)
+            let front=read(1800)
+            // An invalid PID can still leave the exclusive reader open.
+            if front?.valid != true {resetReader()}
+            return front
         }
     }
-    /// iOS's helper hangs. A new one answers within a second.
-    func heal() async -> Bool {
+    /// Release our reader first. iOS reopens the service on the next lookup.
+    func restartScreenService() async -> Bool {
         await run(on:looks) { [self] in
             guard !stopped,context != nil,let device=link.device else {return false}
-            let ended=flight_context_heal(device)
             resetReader()
-            return ended
+            return !stopped && flight_context_restart_service(device)
         }
     }
     /// The names of the controls in front. Only the AI on this phone asks.

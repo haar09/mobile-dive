@@ -42,10 +42,15 @@ import XCTest
         visible(app, "Allow this step?")
         XCTAssertTrue(app.staticTexts["flight.ask"].label.contains("Send “Running ten minutes late” to Sam"))
         button(app, "flight.deny")
+        XCTAssertFalse(app.buttons["flight.reconnect"].exists)
         button(app, "flight.stop")
         capture(app, "asking")
         button(app, "flight.allow").tap()
         visible(app, "You said yes.")
+        button(app, "flight.reconnect").tap()
+        visible(app, "Controls paused")
+        XCTAssertFalse(app.buttons["flight.reconnect"].exists)
+        XCTAssertFalse(app.buttons["flight.screen.repair"].exists)
         button(app, "flight.stop")
         app.terminate()
 
@@ -63,6 +68,24 @@ import XCTest
         visible(talk, "You wrote: The later one")
         button(talk, "flight.stop").tap()
         button(talk, "flight.start")
+    }
+
+    func testVoiceContinuesWithControlsPaused() {
+        let app = open("--test-paired", "--test-signed-in", "--test-screen-stalled", "--test-preview", "stalled")
+        defer { app.terminate() }
+        visible(app, "Controls paused")
+        button(app, "flight.stop")
+        XCTAssertFalse(app.buttons["flight.screen.repair"].exists)
+        button(app, "flight.stop.check").tap()
+        visible(app, "Can’t verify the active app")
+        button(app, "flight.screen.repair").tap()
+        button(app, "Cancel").tap()
+        button(app, "flight.start")
+        button(app, "flight.screen.repair").tap()
+        button(app, "Restart once").tap()
+        visible(app, "Connection works")
+        XCTAssertFalse(app.staticTexts["Share your screen"].exists)
+        XCTAssertFalse(app.buttons["flight.stop"].exists)
     }
 
     func testPairingRecovery() {
@@ -142,6 +165,29 @@ import XCTest
         button(app,"flight.connect")
         XCTAssertFalse(app.buttons["flight.start"].exists)
     }
+    func testScreenServiceConfirmation() {
+        let app = open("--test-paired", "--test-signed-in", "--test-screen-stalled", "--test-preview", "fault-60")
+        defer { app.terminate() }
+        visible(app, "Can’t verify the active app")
+        button(app, "flight.recheck")
+        button(app, "flight.screen.repair").tap()
+        button(app, "Cancel").tap()
+        visible(app, "Can’t verify the active app")
+        button(app, "flight.screen.repair").tap()
+        button(app, "Restart once").tap()
+        visible(app, "You’re all set")
+        button(app, "flight.finish")
+        XCTAssertFalse(app.buttons["flight.screen.repair"].exists)
+        XCTAssertFalse(app.staticTexts["Share your screen"].exists)
+    }
+
+    func testLastTapReport() {
+        let app = open("--test-paired", "--test-signed-in", "--test-tap-report")
+        button(app, "flight.settings").tap()
+        visible(app, "Taps in the last call")
+        visible(app, "Sent to iOS · 0\nDelivery uncertain · 2")
+    }
+
     func testKeyboardChoice() {
         let app = open("--test-paired", "--test-signed-in")
         button(app, "flight.settings").tap()
@@ -150,8 +196,6 @@ import XCTest
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         search.tap()
         search.typeText("Turkish")
-        button(app, "Turkish Q (PC)")
-        capture(app, "keyboard-search")
         button(app, "Turkish Q (PC)").tap()
         XCTAssertTrue(button(app, "flight.keyboard").label.contains("Turkish Q (PC)"))
         button(app, "flight.keyboard").tap()

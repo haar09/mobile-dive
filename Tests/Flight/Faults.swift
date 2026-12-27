@@ -113,7 +113,10 @@ import Foundation
         let text=try String(contentsOfFile:"Docs/Troubleshooting.md",encoding:.utf8)
         for fault in FlightFault.all {
             check(text.contains("\n### \(fault.label)\n"),"\(fault.label) has a section")
-            check(text.contains("**\(fault.title)**") || [70].contains(fault.code),"\(fault.label) uses the title on screen")
+            // The upstream guide assumes an automatic service restart already failed.
+            // Our MD-60 appears before the owner can authorize that restart.
+            let heading = fault == .foreground ? "Your iPhone needs a restart" : fault.title
+            check(text.contains("**\(heading)**") || [70].contains(fault.code),"\(fault.label) has its guide heading")
         }
         let sections=text.components(separatedBy:"\n### MD-").dropFirst().compactMap{Int($0.prefix(2))}
         check(Set(sections)==Set(FlightFault.all.map(\.code)) && sections.count==FlightFault.all.count,"no stale sections")

@@ -1,5 +1,58 @@
 import Foundation
 
+/// Last Skydive call only. Keep counts in memory, never targets or commands.
+struct TapSummary {
+    enum Reason: String, CaseIterable {
+        case screen = "Screen changed"
+        case frame = "Waiting for a screen update"
+        case blank = "No visible screen"
+        case coordinates = "Invalid target"
+        case checking = "Safety check in progress"
+        case inactive = "Session inactive"
+        case repairing = "Controls reconnecting"
+        case busy = "Another input in progress"
+        case expired = "Request expired"
+        case unsupported = "Unsupported gesture"
+        case cancelled = "Cancelled before sending"
+        case uncertain = "Delivery uncertain"
+        case other = "Other taps skipped"
+    }
+    private var counts = [Reason: Int]()
+    mutating func record(_ reason: Reason, count: Int = 1) {
+        counts[reason, default: 0] += count
+    }
+
+    mutating func collect(_ counters: [String: Int]) {
+        for (key, count) in counters where key.hasPrefix("fail-click-") {
+            switch key {
+            case "fail-click-view", "fail-click-moved", "fail-click-fenced": record(.screen, count: count)
+            case "fail-click-frame": record(.frame, count: count)
+            case "fail-click-bounds", "fail-click-order": record(.coordinates, count: count)
+            case "fail-click-checking": record(.checking, count: count)
+            case "fail-click-inactive": record(.inactive, count: count)
+            case "fail-click-expired": record(.expired, count: count)
+            case "fail-click-gesture", "fail-click-unsupported": record(.unsupported, count: count)
+            case "fail-click-delivery": break // FlightLive records the specific outcome once.
+            default: record(.other, count: count)
+            }
+        }
+    }
+
+    func description(sent: Int) -> String {
+        if sent == 0 && counts.isEmpty { return "Skydive requested no taps." }
+        var lines = ["Sent to iOS · \(sent)"]
+        for reason in Reason.allCases {
+            if let count = counts[reason] { lines.append("\(reason.rawValue) · \(count)") }
+        }
+        if counts[.repairing] != nil {
+            lines.append("If taps stopped, open Connection and run Check connection.")
+        } else {
+            lines.append("If taps didn’t land, open Connection and run Test one tap.")
+        }
+        return lines.joined(separator: "\n")
+    }
+}
+
 /// Only the foreground PID crosses the native session boundary.
 struct FlightScene:Decodable, Sendable {
     let ok:Bool
@@ -59,9 +112,12 @@ enum FlightPolicy {
     static func textSteps(_ text: String, layout: TypingLayout, allowReturn: Bool) -> [Gesture]? {
         let plain = text.precomposedStringWithCanonicalMapping
         guard plain.utf8.count <= (allowReturn ? 4000 : 4096), !LaunchName.reserved(plain) else { return nil }
-        var chunk = "", steps = [Gesture]()
+        // Bound the time between foreground checks. Accented letters can
+        // require two strokes, which must stay in the same delivery.
+        let limit=40
+        var chunk = "", steps = [Gesture](), strokes=0
         func flush() {
-            if !chunk.isEmpty { steps.append(.text(chunk)); chunk = "" }
+            if !chunk.isEmpty { steps.append(.text(chunk)); chunk = ""; strokes=0 }
         }
         for character in plain {
             if character == "\n" {
@@ -69,8 +125,10 @@ enum FlightPolicy {
                 flush()
                 steps.append(.enter)
             } else {
-                if chunk.utf8.count + character.utf8.count > 120 { flush() }
+                guard let count=layout.strokes(for:String(character))?.count,count<=limit else {return nil}
+                if strokes+count>limit || chunk.utf8.count + character.utf8.count > 120 { flush() }
                 chunk.append(character)
+                strokes+=count
             }
         }
         flush()

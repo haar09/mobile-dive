@@ -33,7 +33,7 @@ enum SessionStep: Equatable { case failed, success, review }
     func answer(_ raw: String) {
         let value = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(420))
         guard !value.isEmpty else { return }
-        recovered()
+        // A spoken reply says nothing about the foreground reader.
         guard value != pending else { return }
         queued?.cancel()
         pending = value
@@ -62,7 +62,7 @@ enum SessionStep: Equatable { case failed, success, review }
             do { try await Task.sleep(for: retryDelay) } catch { return }
             guard let self, !Task.isCancelled else {return}
             self.reportedOutage = true
-            self.issue("Controls are still offline. Check your connection or stop sharing.")
+            self.issue("Controls are still paused. Return to Mobile Dive to end the call and check controls.")
         }
     }
     func issue(_ text: String) {

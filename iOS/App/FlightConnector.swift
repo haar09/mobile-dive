@@ -23,6 +23,7 @@ import Foundation
     private let host:Host
     private let looking:Task<FlightPort.Hints,Never>
     private(set) var finding=FlightFinding()
+    private(set) var refreshed=false
     private var hints=FlightPort.Hints()
     /// Ports where something that isn't the pairing service answered.
     private var occupied=Set<UInt16>()
@@ -82,6 +83,25 @@ import Foundation
         path.fact("Port",attempt.port==FlightPort.usual ? "usual":"moved")
     }
 
+    /// Rediscover services on a new authenticated link. Stay on the verified
+    /// port and local route, with no search, VPN restart or pairing change.
+    func refresh(_ pairing:Data) async throws {
+        try alive()
+        let last=finding.last
+        guard !refreshed,last.opening == .ready,last.port != 0 else {throw FlightFault.foreground}
+        refreshed=true
+        path.mark("refresh-link")
+        await driver.close()
+        try alive()
+        try await host.waitActive(6)
+        try alive()
+        driver=FlightDriver()
+        host.renewed(route,driver)
+        let attempt=try await knock(last.port,pairing)
+        try alive()
+        guard attempt.opening == .ready else {throw fault()}
+    }
+
     private func fault()->FlightFault {
         .opening(finding).traced(finding.last.line+(finding.searched ? " · searched":""))
     }
@@ -92,6 +112,7 @@ import Foundation
     private func knock(_ port:UInt16,_ pairing:Data) async throws -> FlightAttempt {
         try alive()
         await route.follow(port)
+        try alive()
         path.mark("opening")
         let result=await driver.open(pairing,port:port)
         try host.check()

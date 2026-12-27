@@ -18,6 +18,7 @@ struct SettingsPage: View {
     let signedIn: Bool
     let canSignIn: Bool
     let brain: Brain
+    let lastTapReport: String?
     let use: (Brain) -> Void
     let go: (SettingsStep) -> Void
     let signOut: () -> Void
@@ -57,6 +58,11 @@ struct SettingsPage: View {
                 if speaks { Switch(title: "Listen while speaking", icon: "ear", on: $listens) }
             }
             .task(id: speaks) { if speaks { BetterVoice.shared.get() } }
+            if paired, let lastTapReport {
+                FlightSection {
+                    FlightRow(title: "Taps in the last call", note: "\(lastTapReport)", icon: "hand.tap")
+                }
+            }
             FlightSection(title: "Start from any app") {
                 ForEach(StartWay.allCases) { way in
                     NavigationLink { StartWayPage(way: way) } label: { FlightRow(title: way.name, icon: way.icon) { RowArrow() } }

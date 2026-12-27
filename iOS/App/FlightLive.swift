@@ -39,7 +39,7 @@ import AVFAudio
     @Published private(set) var installedHere=false
     private var preparing=false
     /// What happens by itself once the last try has closed.
-    private enum Follow {case retry, prepare, start}
+    private enum Follow {case retry, prepare, start, check}
     private var follow:Follow?
     private var tries=0, prepared=false, resume=false
     /// A process iOS named as in front while this app was active.
@@ -84,11 +84,13 @@ import AVFAudio
     /// A requested switch changes the app in front once, a moment later.
     private var arriving=0.0
     private var tapped=0.0
-    private var recovery=ControlRecovery()
+    @Published private var recovery=ControlRecovery()
+    var controlsPaused:Bool {phase == .live && recovery.paused}
     private var recoveryCount=0
-    private var healedAt=0.0
     private var retiredReads=[String:Int]()
     private var frames=0, rejected=0, taps=0, switches=0
+    private var tapSummary=TapSummary()
+    private(set) var lastTapReport:String?
     private var latencies=[Int]()
     private var now:TimeInterval {ProcessInfo.processInfo.systemUptime}
     private var app:UIApplication {UIApplication.shared}
@@ -253,6 +255,14 @@ import AVFAudio
         fresh()
         begin(test:true)
     }
+    /// Only the confirmation on MD-60 calls this. The permission belongs to
+    /// this check, never to a later retry, a call or the live monitor.
+    func repairScreenService(){
+        guard phase == .idle,fault == .foreground,!signingIn,app.applicationState == .active,
+              app.isProtectedDataAvailable,PairStore.present else {return}
+        fresh()
+        begin(test:true,repairScreen:true)
+    }
     private func fresh(){tries=0;prepared=false;resume=false;follow=nil}
     /// The owner came back after sorting out what stopped setup.
     private func again(_ fault:FlightFault){
@@ -267,7 +277,7 @@ import AVFAudio
         fresh();prepared=true
         begin(test:true,prepare:true)
     }
-    private func begin(test:Bool,prepare:Bool=false,fromControl:Bool=false,path initialPath:FlightPath?=nil){
+    private func begin(test:Bool,prepare:Bool=false,repairScreen:Bool=false,fromControl:Bool=false,path initialPath:FlightPath?=nil){
         let id=UUID(),route=RecoveryTunnel(),control=FlightDriver(),path=initialPath ?? FlightPath()
         ticket=id;tunnel=route;driver=control;link=path
         checking=test;checked=false;restoreData=false
@@ -314,7 +324,7 @@ import AVFAudio
                 try check(id)
                 path.mark("route-up")
                 try await waitActive(id,limit:6)
-                try await openLocal(data,id:id,connector:opener,path:path,files:files)
+                try await openLocal(data,id:id,connector:opener,path:path,files:files,repairScreen:repairScreen)
                 try check(id)
                 guard app.applicationState == .active else {throw CancellationError()}
                 if test {
@@ -327,7 +337,9 @@ import AVFAudio
                     // While the owner chooses what to share, so that the first
                     // tap and the first app to open don't wait.
                     let ready=opener.driver
+                    status="Checking screen orientation…"
                     var pose=await ready.readPose()
+                    try check(id)
                     if pose==nil {pose=await ready.readPose()}
                     if let pose,pose.folds {path.fact("Screens",pose.note)}
                     try check(id)
@@ -341,7 +353,7 @@ import AVFAudio
                 guard ticket==id else {return}
                 readyForLogin=false
                 // Carry on into the download. The setup screen said so before.
-                if prepared {supportStep = .offer}
+                if prepared || repairScreen {supportStep = .offer}
                 else {prepared=true;resume = !test;supportStep = .checking;follow = .prepare}
                 finish(nil,code:"setup-needed")
             }
@@ -353,21 +365,24 @@ import AVFAudio
                 if problem == .pairingRejected {needsPairing=true;path.mark("pairing-rejected")}
                 let setup=preparing || (40...59).contains(problem.code)
                 if setup || problem.fix != .retry {readyForLogin=false}
-                if problem.passes,tries<3,app.applicationState == .active {tries+=1;follow = .retry}
+                // The connector already retries individual ports and stalled links.
+                if !repairScreen,!opener.refreshed,problem.passes,tries==0,app.applicationState == .active {tries+=1;follow = .retry}
                 finish(problem,code:setup ? "setup-stopped" : (knownPhase=="connected" ? "context-unavailable":"connection-failed"))
             }
         }
     }
 
-    private func openLocal(_ data:Data,id:UUID,connector:FlightConnector,path:FlightPath,files:URL?=nil,afterInstall:Bool=false) async throws {
+    private func openLocal(_ data:Data,id:UUID,connector:FlightConnector,path:FlightPath,files:URL?=nil,afterInstall:Bool=false,repairScreen:Bool=false) async throws {
         if preparing && path.kind != .wifi {throw FlightFault.supportWiFi}
         try await connector.open(data)
         try check(id)
         needsPairing=false
         audit("connected")
-        status="Checking controls…"
+        status="Checking developer services…"
         guard try await verifySupport(id,data:data,connector:connector,path:path,files:files,afterInstall:afterInstall) else {return}
-        try await verifyFront(id,control:connector.driver,path:path)
+        let canRefresh = !repairScreen && !preparing && !afterInstall && !restoreData
+        try await verifyFront(id,control:connector.driver,path:path,repairScreen:repairScreen,
+                              refresh:canRefresh ? (connector,data) : nil)
         if restoreData {
             path.mark("waiting-on")
             status="";todoNow=2
@@ -518,26 +533,62 @@ import AVFAudio
         }
     }
 
-    private func verifyFront(_ id:UUID,control:FlightDriver,path:FlightPath) async throws {
+    private func verifyFront(_ id:UUID,control:FlightDriver,path:FlightPath,repairScreen:Bool=false,
+                             refresh:(connector:FlightConnector,pairing:Data)?=nil) async throws {
         try check(id)
+        status="Checking the active app…"
         let own=ProcessInfo.processInfo.processIdentifier
-        var front=await control.current(budget:3800)
+        var reader=control
+        var front=await reader.current(budget:3800)
+        func silent(_ scene:FlightScene?)->Bool {
+            guard let scene,!scene.valid,let reason=scene.reason else {return false}
+            return ["timeout","ax-handshake","ax-connect","foreground"].contains(reason)
+        }
+        let firstSilent=silent(front)
         // A stalled reader is separate from the link, and iOS can hold on to an
         // old answer. Ask again on a new channel before believing either.
-        var healed=false
-        for (index,pause) in [0,400,900,1500,2500].enumerated() {
+        var pauses=[0,400,900]
+        var index=0
+        while index<pauses.count {
             try check(id)
             if front?.valid==true,front?.pid==own || index>2 {break}
-            // More tries only for a new helper.
-            if index>2,!healed {break}
-            path.mark("context-retry",note:front?.valid==true ? "other":front?.reason)
-            // Twice no answer at all: iOS's helper hangs, and only a new one helps.
-            if index==1,front?.valid != true {
-                healed=await control.heal()
-                path.mark(healed ? "helper-restarted":"helper-stays")
+            // Both the original channel and a fresh reader must have failed.
+            if repairScreen,index==1,firstSilent,silent(front) {
+                guard app.applicationState == .active else {throw FlightFault.panelOpen}
+                guard tunnel?.connected == true else {throw FlightFault.vpnLost}
+                status="Restarting the screen service…"
+                let restarted=await control.restartScreenService()
+                try check(id)
+                path.mark(restarted ? "helper-restarted":"helper-unconfirmed")
+                // A new helper can take longer to answer. Only extend the
+                // read schedule, never the owner's permission to restart it.
+                if restarted {pauses.append(contentsOf:[1500,2500])}
             }
-            try await Task.sleep(for:.milliseconds(pause))
-            front=await control.reopenContext()
+            status="Rechecking the active app (\(index+1) of \(pauses.count))…"
+            path.mark("context-retry",note:front?.valid==true ? "other":front?.reason)
+            try await Task.sleep(for:.milliseconds(pauses[index]))
+            try check(id)
+            // A new reader still uses the original service address. After two
+            // silent reads, spend one existing retry on a new link instead.
+            if !repairScreen,index==1,firstSilent,silent(front),let refresh {
+                guard app.applicationState == .active else {throw FlightFault.panelOpen}
+                status="Reconnecting to iPhone controls…"
+                try await refresh.connector.refresh(refresh.pairing)
+                try check(id)
+                reader=refresh.connector.driver
+                let support=await reader.support()
+                try check(id)
+                path.mark(support.stage)
+                guard support == .ready else {
+                    throw (support.fault(afterInstall:false) ?? FlightFault.settling).traced(support.stage)
+                }
+                guard app.applicationState == .active else {throw FlightFault.panelOpen}
+                guard refresh.connector.route.connected else {throw FlightFault.vpnLost}
+                front=await reader.current(budget:3800)
+            } else {
+                front=await reader.reopenContext()
+            }
+            index+=1
         }
         try check(id)
         guard let front,front.valid else {
@@ -746,6 +797,7 @@ import AVFAudio
         link?.mark("rejoin",note:code)
         ask=nil;desk.withdraw()
         let next=dial()
+        tapSummary.collect(service.counters)
         next.resume(after:service)
         service.close()
         session=next
@@ -800,6 +852,7 @@ import AVFAudio
         guard tunnel?.connected==true else {throw FlightFault.vpnLost}
         guard capture.latestFrame != nil,now-capture.lastAudioAt<1.6 else {throw FlightFault.noMedia}
         recovery.restored();recoveryCount=0
+        tapSummary=TapSummary()
         pid=top;outside=top;revision=1;changed=boundary;lastContext=now;started=now;lineUp=now
         askedAt=now;renewedAt=now
         phase = .live;status=""
@@ -829,6 +882,25 @@ import AVFAudio
               let capture,capture.latestFrame != nil,now-capture.lastAudioAt<2 else {return false}
         return true
     }
+    /// Also available when iOS accepted a tap but the owner saw no response.
+    func reconnectControls() {
+        guard phase == .live,app.applicationState == .active,app.isProtectedDataAvailable,
+              ask == nil,driver != nil,tunnel?.connected == true else {return}
+        requestTouchRefresh()
+    }
+    private func requestTouchRefresh() {
+        guard !recovery.paused else {return}
+        recovery.requestTouch()
+        link?.mark("refresh-touch")
+        pauseControls()
+    }
+    private func pauseControls() {
+        session?.fence()
+        recoveryCount+=1
+        notices.recovered()
+        notices.stalled()
+        audit("recovering")
+    }
     private func adopt(_ front:FlightScene,since start:Double,force:Bool=false) {
         guard let top=front.pid,top>0 else {return}
         lastContext=now
@@ -855,35 +927,55 @@ import AVFAudio
                 let wasPaused=self.recovery.paused
                 let action=self.recovery.step(at:self.now,lastValid:previous)
                 if !wasPaused && self.recovery.paused {
-                    self.session?.fence()
-                    self.recoveryCount+=1
-                    self.notices.recovered()
-                    self.notices.stalled()
-                    self.audit("recovering")
+                    self.pauseControls()
                 }
                 let front:FlightScene?
                 switch action {
                 case .poll:front=await driver.current(budget:2000)
                 case .reopenContext:front=await driver.reopenContext()
                 case .replaceDriver:
-                    if let next=await self.replaceDriver(id,old:driver) {front=next;break}
-                    // The connection isn't it, so iOS's helper hangs.
-                    if self.now-self.healedAt>60 {
-                        self.healedAt=self.now
-                        self.link?.mark(await driver.heal() ? "helper-restarted":"helper-stays")
-                    }
+                    // The system sheet may have closed since the last poll.
+                    // Try a fresh reader before opening a second connection.
+                    if self.recovery.touchFailures>0 {
+                        // The reader can be healthy while the paired touch
+                        // service is stale. Release it before changing links.
+                        await driver.releaseReader()
+                    } else if let fresh=await driver.reopenContext(),fresh.valid {front=fresh;break}
+                    guard self.canReconnect(id,driver) else {continue}
+                    if let fresh=await self.replaceDriver(id,old:driver) {front=fresh;break}
+                    // The new connection has released its reader. The original
+                    // paired route may now be able to see the active app again.
+                    guard self.canReconnect(id,driver) else {continue}
                     front=await driver.reopenContext()
                 }
-                guard self.ticket==id else {continue}
-                await self.followFold(id,driver:driver)
-                guard self.ticket==id else {continue}
-                if let front,front.valid {
+                guard self.ticket==id,let active=self.driver,!Task.isCancelled else {return}
+                await self.followFold(id,driver:active)
+                guard self.ticket==id,self.phase == .live,self.driver===active,
+                      self.app.isProtectedDataAvailable,!Task.isCancelled else {return}
+                if var front,front.valid {
                     let resumed=self.recovery.paused
                     if resumed {
+                        guard !self.pending,self.canReconnect(id,active),
+                              self.recovery.canCheckTouch(at:self.now) else {continue}
+                        let ready=await active.refreshTouch()
+                        guard self.canReconnect(id,active) else {continue}
+                        guard ready else {
+                            self.recovery.touchFailed(at:self.now)
+                            self.link?.mark("touch-unavailable")
+                            continue
+                        }
+                        // The app may have changed while opening touch. Only
+                        // a fresh foreground answer can re-enable input.
+                        guard let verified=await active.current(budget:2000),verified.valid,
+                              self.canReconnect(id,active) else {continue}
+                        front=verified
+                        self.link?.mark("touch-reconnected")
                         self.notices.recovered()
                     }
                     self.recovery.restored()
-                    self.adopt(front,since:previous,force:resumed)
+                    // No picture from the outage authorizes a pending tap,
+                    // even if the same process is in front again.
+                    self.adopt(front,since:resumed ? self.now:previous,force:resumed)
                 }
             }
         }
@@ -903,6 +995,11 @@ import AVFAudio
         session?.changeView(revision,after:since)
     }
 
+    private func canReconnect(_ id:UUID,_ old:FlightDriver)->Bool {
+        ticket==id && phase == .live && driver===old && !Task.isCancelled &&
+        app.isProtectedDataAvailable && tunnel?.connected==true
+    }
+
     /// Reuse only the already approved, still-connected local route. Never
     /// request pairing, start a new VPN or replay an action in the background.
     private func replaceDriver(_ id:UUID,old:FlightDriver) async ->FlightScene? {
@@ -910,9 +1007,8 @@ import AVFAudio
         let replacement=FlightDriver(names:old.names)
         let opened=await replacement.open(data,port:FlightPort.remembered() ?? FlightPort.usual)
         if opened.opening == .ready,old.pose?.folds == true {await replacement.readPose()}
-        guard opened.opening == .ready,
-              ticket==id,!Task.isCancelled,let front=await replacement.current(budget:2000),
-              front.valid,ticket==id,phase == .live,driver===old,!Task.isCancelled else {
+        guard opened.opening == .ready,canReconnect(id,old),
+              let front=await replacement.current(budget:2000),front.valid,canReconnect(id,old) else {
             await replacement.close()
             return nil
         }
@@ -965,35 +1061,59 @@ import AVFAudio
         // An app too busy to say it is in front holds up the taps. Leaving it is
         // safe wherever the phone is, and often the only way on.
         func open()->Bool {command.navigation ? mediaReady(id):ready(id)}
-        guard open(),!pending,FlightPolicy.supports(command),let driver,let capture,
-              let frame=capture.latestFrame,let service=session,service.alive else {
-            return refuse("ready \(open()), busy \(pending), allowed \(FlightPolicy.supports(command)), controls \(driver != nil), picture \(capture?.latestFrame != nil), call \(session?.alive == true)")
+        func reject(_ reason:TapSummary.Reason)->Bool {
+            if case .tap=command {tapSummary.record(reason)}
+            return refuse(reason.rawValue)
         }
+        guard open() else {return reject(mediaReady(id) ? .repairing:.inactive)}
+        guard !pending else {return reject(.busy)}
+        guard FlightPolicy.supports(command) else {return reject(.unsupported)}
+        guard let driver,let capture,let frame=capture.latestFrame,let service=session,service.alive else {return reject(.inactive)}
         pending=true
         defer {if self.ticket==id {pending=false}}
         let origin=now,view=revision
-        guard ScreenFrame.hasContrast(frame) else {return refuse("the screen is blank or hidden")}
+        guard ScreenFrame.hasContrast(frame) else {return reject(.blank)}
         let requested:String?
         if case let .open(name)=command {
             requested=await driver.resolve(name)
             try check(id)
             guard requested != nil else {return refuse("no app has that name")}
         } else if case let .page(address)=command {requested=address.hasPrefix("https://") ? "com.apple.mobilesafari":"com.apple.Preferences"} else {requested=nil}
-        if command.types,now<tapped+0.2 {
+        let delay:TimeInterval
+        if command.types {
             // A web page takes a moment to focus the field that was tapped.
             // Sent at once, the first letter was lost.
-            try await Task.sleep(for:.seconds(tapped+0.2-now))
+            delay=0.35
+        } else if case .tap=command,brain == .skydive {
+            // Screen keys arrive as ordinary clicks. Leave time after lift
+            // even when a batch presses the same key twice.
+            delay=0.045
+        } else {
+            delay=0
+        }
+        let remaining=tapped+delay-now
+        if remaining>0 {
+            try await Task.sleep(for:.seconds(remaining))
+            guard let latest=capture.latestFrame,ScreenFrame.hasContrast(latest) else {return reject(.blank)}
         }
         try check(id)
         // The monitor follows the foreground app beside this. A switch it saw
         // began a new revision, and this command belongs to the old one. Asking
         // again here cost up to 0.95 s in front of a tap on a heavy web page.
         let deadline=origin+(command.navigation ? 4.5:1.55)
-        guard now<deadline,open(),revision==view,service.alive else {return refuse("late \(now>=deadline), ready \(open()), other app in front \(revision != view)")}
+        guard now<deadline else {return reject(.expired)}
+        guard revision==view else {return reject(.screen)}
+        guard open(),service.alive else {return reject(mediaReady(id) && !ready(id) ? .repairing:.inactive)}
         if command.navigation {arriving=deadline}
         let sent=await driver.issue(command,app:requested,before:deadline)
         try check(id)
-        guard sent == .sent else {arriving=0;return refuse("iOS controls answered \(sent)")}
+        guard sent == .sent else {
+            arriving=0
+            if case .tap=command,sent == .uncertain,self.driver===driver {
+                requestTouchRefresh()
+            }
+            return reject(sent == .uncertain ? .uncertain:.cancelled)
+        }
         events+=1
         switch command {
         case .tap:tapped=now;taps+=1;latencies.append(Int(1000*(now-origin)))
@@ -1018,7 +1138,17 @@ import AVFAudio
         service.changeView(revision,after:moved ? issued : capture.lastFrameAt-0.001)
         return true
     }
-    func stop(){follow=nil;tries=9;finish(nil,code:"stopped")}
+    /// Only the owner can end sharing and request a new connection check.
+    func stopAndCheck(){
+        guard controlsPaused,ask==nil,app.applicationState == .active,app.isProtectedDataAvailable else {return}
+        follow = .check
+        finish(nil,code:"stopped")
+    }
+    func stop(){
+        follow=nil
+        if phase == .stopping {status="";return}
+        finish(nil,code:"stopped")
+    }
     private func finish(_ reason:FlightFault?,code:String){
         guard phase != .idle && phase != .stopping else {return}
         let grace=app.beginBackgroundTask(withName:"Close local control")
@@ -1035,6 +1165,8 @@ import AVFAudio
         phase = .stopping
         let path=link
         if started>0 {
+            tapSummary.collect(session?.counters ?? [:])
+            lastTapReport=brain == .skydive ? tapSummary.description(sent:taps) : nil
             path?.fact("Call","\(Int(now-started)) s · \(taps) taps · \(switches) app switches · \(session?.errors ?? 0) Skydive errors")
         }
         if let shared=capture?.note {path?.fact("Shared picture",shared)}
@@ -1042,8 +1174,14 @@ import AVFAudio
         let restore=restoreData
         let oldDriver=driver,route=tunnel,screen=capture
         let next=follow,test=checking,install=preparing
-        follow=nil
-        status=next==nil ? "":"Trying again…";todo=[]
+        todo=[]
+        switch next {
+        case .retry: status="Retrying once (\(reason?.label ?? "connection"))…"
+        case .prepare: status="Preparing controls…"
+        case .start: status="Controls ready. Starting the call…"
+        case .check: status="Closing the call before checking controls…"
+        case nil: status=""
+        }
         ask=nil;desk.withdraw()
         oldDriver?.stop()
         retiredReads.merge(oldDriver?.readFailures ?? [:],uniquingKeysWith:+)
@@ -1084,15 +1222,19 @@ import AVFAudio
                 if problem?.steps.contains(FlightFault.restoreStep)==false {problem?.steps.insert(FlightFault.restoreStep,at:0)}
             }
             let kept=path
-            if let next,off,!offline,problem==nil || next == .retry,app.applicationState == .active,app.isProtectedDataAvailable {
-                if next == .retry {try? await Task.sleep(for:.milliseconds(700*tries))}
-                if phase == .stopping,app.applicationState == .active,tries<9 {
+            if let next,follow==next,off,!offline,problem==nil || next == .retry,app.applicationState == .active,app.isProtectedDataAvailable {
+                if next == .retry {try? await Task.sleep(for:.milliseconds(700))}
+                if phase == .stopping,follow==next,app.applicationState == .active,app.isProtectedDataAvailable {
+                    follow=nil
                     kept?.mark("again",note:problem?.label);kept?.close()
                     link=nil;level=0;pending=false;phase = .idle
-                    begin(test:next == .start ? false:next == .prepare ? true:test,prepare:next == .prepare || (next == .retry && install))
+                    if next == .check {checkConnection()}
+                    else {begin(test:next == .start ? false:next == .prepare ? true:test,prepare:next == .prepare || (next == .retry && install))}
                     return
                 }
             }
+            if next != nil,follow==nil,off,!offline {problem=nil}
+            follow=nil
             status=""
             // The owner already agreed to the download. Let Try again resume it.
             supportStep = supportStep == .offer || (preparing && problem?.fix == .prepare) ? .offer : .idle

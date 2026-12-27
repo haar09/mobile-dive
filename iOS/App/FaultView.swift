@@ -9,6 +9,22 @@ struct FaultSteps: View {
     }
 }
 
+struct ScreenServiceRepairButton: View {
+    let repair: () -> Void
+    @State private var confirming = false
+    var body: some View {
+        Button("Restart screen service…") { confirming = true }
+            .buttonStyle(FlightButton())
+            .accessibilityIdentifier("flight.screen.repair")
+            .alert("Restart the iPhone screen service?", isPresented: $confirming) {
+                Button("Cancel", role: .cancel) {}
+                Button("Restart once", role: .destructive, action: repair)
+            } message: {
+                Text("Mobile Dive checks again first. If the service still won’t respond, it will try one restart. This may interrupt another control session. No call or screen sharing will start.")
+            }
+    }
+}
+
 /// Opens the report. The code stays visible so it can be read out or searched.
 struct FaultDetailsButton: View {
     let fault: FlightFault

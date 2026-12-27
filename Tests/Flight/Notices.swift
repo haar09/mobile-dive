@@ -29,6 +29,14 @@ import Foundation
         notices.finish("Connection lost")
         try await Task.sleep(for: .milliseconds(80))
         precondition(got.count == 4 && got.last == .issue("Connection lost"))
+        notices.stalled()
+        notices.answer("I can still hear you")
+        try await Task.sleep(for: .milliseconds(100))
+        precondition(got.count == 6 && got[4] == .answer("I can still hear you"))
+        guard case .issue(let message) = got[5], message.contains("check controls") else {
+            preconditionFailure("An answer cancelled the control outage warning")
+        }
+        notices.finish(nil)
         print("Passed answer coalescing, issue suppression, recovery, hangup and interruption checks")
     }
 }

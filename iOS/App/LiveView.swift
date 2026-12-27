@@ -54,7 +54,7 @@ struct LiveView: View {
     }
     /// What Skydive said last, while the call is open.
     private var said: String? {
-        guard live, model.ask == nil, let text = model.lastAnswer, !text.isEmpty else { return nil }
+        guard live, !model.controlsPaused, model.ask == nil, let text = model.lastAnswer, !text.isEmpty else { return nil }
         return text
     }
     private func send() {
@@ -152,7 +152,7 @@ struct LiveView: View {
                 case .settings:
                     SettingsPage(
                         paired: setup.paired, signedIn: model.signedIn, canSignIn: setup.paired && (model.readyForLogin || model.brain.own),
-                        brain: model.brain, use: model.use,
+                        brain: model.brain, lastTapReport: model.lastTapReport, use: model.use,
                         go: { step in
                             afterSheet = step
                             sheet = nil
@@ -305,7 +305,7 @@ struct LiveView: View {
             return "Ready when you are"
         case .waking, .connecting: return model.checking ? "Checking your iPhone" : "Getting ready"
         case .sharing: return "Share your screen"
-        case .live: return model.ask == nil ? "Listening" : "Allow this step?"
+        case .live: return model.ask != nil ? "Allow this step?" : model.controlsPaused ? "Controls paused" : "Listening"
         case .testing: return "Checking your iPhone"
         case .stopping: return model.status.isEmpty ? "Ending the call" : "Getting ready"
         }
@@ -317,7 +317,7 @@ struct LiveView: View {
         if !model.status.isEmpty && model.phase != .idle { return model.status }
         switch model.phase {
         case .idle: return micDenied ? "\(model.brain.name) needs to hear you." : model.checked ? "\(model.brain.name) can control this iPhone. The local VPN is off again." : ""
-        case .live: return "Use any app. Come back here to reply or stop."
+        case .live: return model.controlsPaused ? "Voice and screen sharing are still on. Checking touch controls and the active app." : "Use any app. Come back here to reply or stop."
         case .waking, .connecting, .testing: return "Keep Mobile Dive open."
         case .sharing, .stopping: return ""
         }
@@ -337,8 +337,8 @@ struct LiveView: View {
                 FlightTitle(title: headline, words: detail)
                 if settled && !model.checked { Prompts() }
                 if interrupted, let fault = model.fault {
-                    FaultSteps(fault: fault).padding(.top, 14)
-                    HStack(spacing: 18) {
+                    FaultSteps(fault: fault).padding(.top, 10)
+                    HStack(spacing: 28) {
                         FaultDetailsButton(fault: fault, report: model.report)
                         Button("Dismiss", action: model.dismissError)
                             .buttonStyle(FlightTextButton()).accessibilityIdentifier("flight.dismiss")
@@ -388,6 +388,14 @@ struct LiveView: View {
             Button("Stop \(model.brain.name)", action: model.stop).buttonStyle(FlightTextButton(color: FlightPalette.stop))
                 .accessibilityIdentifier("flight.stop")
         } else if live {
+            if model.controlsPaused {
+                primary("End call and check controls", id: "stop.check", perform: model.stopAndCheck)
+            } else if model.brain == .skydive {
+                Button("Reconnect controls", action: model.reconnectControls)
+                    .buttonStyle(FlightTextButton())
+                    .accessibilityHint("Checks the touch connection without ending the call or repeating a tap.")
+                    .accessibilityIdentifier("flight.reconnect")
+            }
             answering
             primary("Stop \(model.brain.name)", id: "stop", tone: .stop, perform: model.stop)
         } else if !idle {
@@ -399,7 +407,10 @@ struct LiveView: View {
                 } else {
                     model.stop()
                 }
-            }.disabled(model.phase == .stopping || model.supportStep == .installing)
+            }.disabled((model.phase == .stopping && model.status.isEmpty) || model.supportStep == .installing)
+        } else if interrupted, model.fault == .foreground {
+            ScreenServiceRepairButton(repair: model.repairScreenService)
+            primary("Try again", id: "start", tone: .quiet, perform: model.start)
         } else if interrupted, let fault = model.fault, fault.fix == .appSettings {
             primary("Open Settings", id: "settings.open", perform: AppSettings.open)
         } else if interrupted, let fault = model.fault, fault.fix == .pair {

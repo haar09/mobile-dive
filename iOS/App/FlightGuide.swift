@@ -210,7 +210,7 @@ struct FlightGuide: View {
         Group {
             if fault.fix == .appSettings {
                 Button("Try again") { device.paired ? check() : device.pair() }.accessibilityIdentifier("flight.recheck")
-            } else if device.paired && fault.fix != .retry && fault.fix != .prepare {
+            } else if device.paired && (fault == .foreground || (fault.fix != .retry && fault.fix != .prepare)) {
                 Button("Check again", action: check).accessibilityIdentifier("flight.recheck")
             }
             FaultDetailsButton(fault: fault, report: report)
@@ -219,8 +219,8 @@ struct FlightGuide: View {
     }
     @ViewBuilder private var mainButton: some View {
         if busy {
-            if model.supportStep == .installing || model.phase == .stopping {
-                Color.clear.frame(height: 58).accessibilityHidden(true)
+            if model.supportStep == .installing || (model.phase == .stopping && model.status.isEmpty) {
+                Color.clear.frame(height: 60).accessibilityHidden(true)
             } else {
                 button("Cancel", "stop", .quiet) {
                     if device.pairing || device.busy {
@@ -232,6 +232,8 @@ struct FlightGuide: View {
                     }
                 }
             }
+        } else if fault == .foreground, model.fault == .foreground, device.paired {
+            ScreenServiceRepairButton(repair: model.repairScreenService)
         } else if let fault, fault.fix != .none {
             switch fault.fix {
             case .pair: button("Pair again", "repair", action: device.pair)

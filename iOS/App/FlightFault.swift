@@ -19,6 +19,7 @@ struct FlightFault: Error, Equatable, Sendable {
     var label: String { "MD-\(code)" }
     /// Often gone a moment later, so setup tries again by itself first. Nothing
     /// here needs the owner, repeats an input or writes to iOS without a check.
+    // MD-60 already exhausted the fresh readers in verifyFront.
     var passes: Bool { [21, 22, 31, 35, 36, 37, 39, 42, 44, 45, 46, 49, 51, 61, 64].contains(code) }
     /// Waits for something the owner does elsewhere. Coming back is the retry.
     var awaitsReturn: Bool { [38, 40, 41, 52, 61].contains(code) }
@@ -192,10 +193,11 @@ extension FlightFault {
         steps: ["Tap **Try again** and keep Mobile Dive open. Finished downloads are kept."], fix: .prepare)
 
     // MARK: 60–69 Screen and input
-    static let foreground = Self(code: 60, title: "Your iPhone needs a restart",
-        message: "A part of iOS stopped answering, so Mobile Dive can’t see which app is in front.",
-        steps: ["Restart your iPhone, unlock it and tap **Try again**.",
-                "Still there? Close Xcode and Accessibility Inspector on your Mac, and other apps that control this iPhone."])
+    static let foreground = Self(code: 60, title: "Can’t verify the active app",
+        message: "Controls connected, but Mobile Dive couldn’t confirm which app is in front. Restarting the screen service may help.",
+        steps: ["Disconnect your Mac and close other apps that control this iPhone.",
+                "Tap **Restart screen service…** and choose **Restart once**. Your iPhone stays on.",
+                "Only restart your iPhone if the problem continues."])
     static let panelOpen = Self(code: 61, title: "Come back to Mobile Dive",
         message: "A system panel stayed open, so setup stopped.",
         steps: ["Close the panel, stay in Mobile Dive and tap **Try again**."])
