@@ -199,6 +199,16 @@ import zlib
         let sent=try await hidden.deliver(.text("test"),id:hidden.ticket)
         await cover.value
         precondition(!sent && hidden.driver!.attempts==0)
+        // A replacement may finish while a field takes focus, even in the same app.
+        let swapped=TestSession()
+        swapped.frame=fixture
+        swapped.present()
+        let oldDriver=swapped.driver!
+        swapped.tapped=swapped.now
+        let swap=Task {swapped.driver=TestDriver()}
+        let stale=try await swapped.deliver(.text("test"),id:swapped.ticket)
+        await swap.value
+        precondition(!stale && oldDriver.attempts==0 && swapped.driver!.attempts==0)
         func send(_ updates:[[String:Any]],_ expected:[String]) async throws {
             test.channel?.messages.removeAll()
             try await test.message(["type":"computer.commands","updates":updates])

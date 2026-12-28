@@ -1121,7 +1121,7 @@ import AVFAudio
         let deadline=origin+(command.navigation ? 4.5:1.55)
         guard now<deadline else {return reject(.expired)}
         guard revision==view else {return reject(.screen)}
-        guard session===service,open(),service.alive else {return reject(mediaReady(id) && !ready(id) ? .repairing:.inactive)}
+        guard session===service,self.driver===driver,open(),service.alive else {return reject(mediaReady(id) && !ready(id) ? .repairing:.inactive)}
         if command.navigation {arriving=deadline}
         let sent=await driver.issue(command,app:requested,before:deadline)
         try check(id)

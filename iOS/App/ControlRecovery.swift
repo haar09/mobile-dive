@@ -1,8 +1,8 @@
 import Foundation
 
-/// Only the monitor initiates reconnection. A valid foreground read resets
-/// the retry schedule. Input goes on while only the lookup is slow, as it is on
-/// a heavy web page, and pauses once the connection itself has to be replaced.
+/// Only the monitor initiates reconnection. Recovery requires a valid foreground
+/// read and, after a pause, a working touch channel. A slow lookup on a
+/// heavy web page alone does not pause input.
 /// Losing input does not terminate media sharing.
 struct ControlRecovery {
     enum Action: Equatable { case poll, reopenContext, replaceDriver }
