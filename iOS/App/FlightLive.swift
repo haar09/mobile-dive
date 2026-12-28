@@ -773,7 +773,10 @@ import AVFAudio
         service.onError={ [weak self,weak service] reason in
             if let self,let service {self.dropped(id,service,reason,code:"service-end")}
         }
-        service.onHangup={ [weak self] in if self?.ticket==id {self?.finish(nil,code:"hangup")} }
+        service.onHangup={ [weak self,weak service] in
+            guard let self,let service,self.ticket==id,self.session===service else {return}
+            self.finish(nil,code:"hangup")
+        }
         service.onAsk={ [weak self] request in
             guard let self,self.ticket==id,self.phase == .live else {return false}
             self.ask=request
@@ -789,8 +792,8 @@ import AVFAudio
         service.onTrouble={ [weak self] note in
             if self?.ticket==id {self?.link?.mark("skydive-said",note:note)}
         }
-        service.perform={ [weak self] action in
-            guard let self else {throw CancellationError()}
+        service.perform={ [weak self,weak service] action in
+            guard let self,let service,self.session===service else {throw CancellationError()}
             return try await self.deliver(action,id:id)
         }
     }
@@ -1118,14 +1121,19 @@ import AVFAudio
         let deadline=origin+(command.navigation ? 4.5:1.55)
         guard now<deadline else {return reject(.expired)}
         guard revision==view else {return reject(.screen)}
-        guard open(),service.alive else {return reject(mediaReady(id) && !ready(id) ? .repairing:.inactive)}
+        guard session===service,open(),service.alive else {return reject(mediaReady(id) && !ready(id) ? .repairing:.inactive)}
         if command.navigation {arriving=deadline}
         let sent=await driver.issue(command,app:requested,before:deadline)
         try check(id)
         guard sent == .sent else {
             arriving=0
-            if case .tap=command,sent == .uncertain,self.driver===driver {
-                requestTouchRefresh()
+            if sent == .uncertain,self.driver===driver {
+                // All fingers share a channel. Recover it without repeating
+                // a gesture that may already have reached the phone.
+                switch command {
+                case .tap,.hold,.drag:requestTouchRefresh()
+                default:break
+                }
             }
             return reject(sent == .uncertain ? .uncertain:.cancelled)
         }

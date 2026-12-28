@@ -80,6 +80,7 @@ import zlib
         }
     }
     static func main() async throws {
+        UserDefaults.standard.register(defaults:[TypingLayout.preference:TypingLayout.defaultID])
         try await checkStartupSignals()
         var recovery=ControlRecovery()
         precondition(recovery.step(at:2,lastValid:0) == .poll && !recovery.paused)
@@ -115,6 +116,66 @@ import zlib
         }
         let click:[String:Any]=["type":"computer.click","x":360,"y":230]
         let enter:[String:Any]=["type":"computer.press","key":"enter"]
+        // Selection needs a new frame before replacing or erasing anything.
+        for edit in [["type":"computer.text","text":"new"],["type":"computer.press","key":"backspace"]] {
+            let selection=TestSession()
+            selection.present()
+            var inputs=[Gesture]()
+            selection.perform={inputs.append($0);return true}
+            let select=command("select",["type":"computer.hotkey","name":"selectall"])
+            try await selection.message(["type":"computer.commands","updates":[select,command("early",edit)]])
+            precondition(inputs==[.selectAll] && selection.settled==1 && selection.receipts["early"]?["status"] as? String=="failed")
+            selection.present()
+            try await selection.message(["type":"computer.commands","updates":[command("later",edit)]])
+            precondition(inputs.count==2 && selection.receipts["later"]?["status"] as? String=="succeeded")
+        }
+        // A slow step must not hold back the results of earlier ones. This
+        // also applies while the reader is waiting for the owner's answer.
+        let slow=TestSession()
+        slow.present()
+        slow.perform={_ in true}
+        slow.onAsk={_ in
+            for _ in 0..<100 where slow.channel!.messages.isEmpty {
+                try? await Task.sleep(for:.milliseconds(10))
+            }
+            precondition(slow.channel!.messages==[["succeeded"]], "receipt stalled behind consent")
+            return false
+        }
+        try await slow.message(["type":"computer.commands","updates":[
+            command("step",click),command("ask",["type":"computer.confirm"])]])
+        let results=await slow.drained(2)
+        precondition(results==["succeeded","failed"])
+        // An earlier connection can go away while an action is in flight.
+        // Its queued commands must not end the replacement call.
+        let retired=TestSession()
+        retired.present()
+        retired.perform={_ in retired.active=false;return true}
+        retired.onHangup={retired.hungUp+=1}
+        try await retired.message(["type":"computer.commands","updates":[
+            command("first",click),command("end",["type":"computer.hangup"])]])
+        precondition(retired.hungUp==0)
+        // A drag and a hold use the same paired touch service as a tap.
+        for gesture:Gesture in [.drag(0.5,0.6,0.5,0.3,0.2),.hold(0.1,0.4,1),.enter] {
+            let interrupted=TestSession()
+            interrupted.frame=fixture
+            interrupted.driver!.result = .uncertain
+            let delivered=try await interrupted.deliver(gesture,id:interrupted.ticket)
+            precondition(!delivered && interrupted.driver!.attempts==1)
+            precondition(interrupted.touchRefreshes==(gesture == .enter ? 0:1))
+        }
+        // A replayed failed edit cannot be followed by Return or more text,
+        // even after the screen refresh. A fresh absolute click can refocus.
+        for dependent in [enter,["type":"computer.text","text":"test"],["type":"computer.press","key":"home"]] {
+            let replay=TestSession()
+            replay.present()
+            var attempts=0
+            replay.perform={_ in attempts+=1;return false}
+            let edit=command("edit",["type":"computer.text","text":"old"])
+            try await replay.message(["type":"computer.commands","updates":[edit]])
+            replay.present()
+            try await replay.message(["type":"computer.commands","updates":[edit,command("next",dependent)]])
+            precondition(attempts==1 && replay.receipts["next"]?["status"] as? String=="failed")
+        }
         // A screen keyboard can receive several clicks in one packet. Keep
         // distinct presses of the same key, but never replay the same ID.
         let keys=TestSession()
@@ -192,9 +253,11 @@ import zlib
         press.present()
         press.perform={try await press.deliver($0,id:press.ticket)}
         try await press.message(["type":"computer.commands","updates":[
-            command("down",["type":"computer.hold","x":360,"y":640]),command("up",["type":"computer.release"])]])
+            command("down",["type":"computer.hold","x":360,"y":640]),command("up",["type":"computer.release"]),
+            command("before-menu",click)]])
+        precondition(press.receipts["before-menu"]?["status"] as? String=="failed")
         precondition(press.receipts["up"]?["status"] as? String=="succeeded" && press.driver!.attempts==1)
-        precondition(press.taps==1 && press.latencies.isEmpty && press.confirmed==1)
+        precondition(press.taps==1 && press.latencies.isEmpty && press.settled==1)
         // Keep the existing failure fence for typing, interrupted drags and replays.
         let bad=command("bad",["type":"computer.move","x":9000,"y":300])
         let hold=command("hold",["type":"computer.hold","from":["x":100,"y":200]])
