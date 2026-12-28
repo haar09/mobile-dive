@@ -160,6 +160,14 @@ enum MindLog { static func add(_ words: String) {}; static func woke() {} }
         guard let idx = args.firstIndex(of: "--test-preview"), args.indices.contains(idx + 1) else { return }
         let state = args[idx + 1]
         let completed = ["ready", "warming", "sharing", "shared", "listening", "question", "asking", "stalled", "reply", "interrupted"].contains(state)
+        // One code, and the way out that fits the phone, as a call shows it.
+        let missing: [String: FlightFault] = ["fault-31-call": .notFound, "fault-31-restarted": .notFoundAfterRestart, "fault-31-vpn": .notFoundThroughVPN, "fault-31-offline": .notFoundOffline]
+        if let same = missing[state] {
+            UserDefaults.standard.set(true, forKey:"flight.completedSetup")
+            fault = same
+            frozen = true
+            return
+        }
         // Any entry of the catalogue, such as fault-31.
         if state.hasPrefix("fault-") {
             UserDefaults.standard.set(false, forKey:"flight.completedSetup")
@@ -182,6 +190,9 @@ enum MindLog { static func add(_ words: String) {}; static func woke() {} }
         case "offline":
             phase = .waking; checking = true
             todo = ["Open Control Center and turn on **Airplane Mode**.", "Close Control Center and wait here.", "Turn Airplane Mode **off** again."]
+        case "online":
+            phase = .waking; checking = true
+            todo = ["Turn off **Airplane Mode**, or join Wi-Fi. Without Wi-Fi, you’ll turn it on again in a moment."]
         case "listening", "question", "asking", "stalled":
             if state == "stalled" { controlsPaused = true; lastAnswer = "Another answer" }
             if state == "question" { lastAnswer = "The 7:30 and 8:15 tables are both free. Which one should I book?" }

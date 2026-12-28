@@ -99,6 +99,8 @@ An iPhone Duo has an outer and an inner screen, each with its own touch panel. O
 
 `ScreenPose.swift` finds the lit screen in a shared frame by comparing shapes only: a plain frame, one iOS already turned, a part iOS points to, or one with black bars. iOS doesn’t document which it sends on this phone. A call keeps the picture size it began with, so the other screen gets bars around it, and taps on the bars are refused. Phones with one screen use none of this and still need to be upright.
 
+An open iPhone Duo held sideways shows two apps at once. iOS 27.2 offers **Open in Split View** in the menu of an icon on the Home Screen, in that position only, and the next app tapped takes the other half. A model on such a phone is told to do that when a request needs two apps together, with the steps it already has: Home, press and hold, two taps. `PhoneMove.sideBySide` is the sentence, shared by Skydive and OpenRouter. The AI on this iPhone isn't told. The foreground check still follows one app, the one last touched.
+
 The touch rules were measured on real phones by [pinky](https://github.com/DIYgod/pinky/pull/147) and [pymobiledevice3](https://github.com/doronz88/pymobiledevice3/pull/2188).
 
 A call has no fixed length. It ends after two minutes without work: a step, an answer, an open question or a reply being read all count, and speech the model ignores doesn't. Sound at the microphone at that moment adds up to ten seconds. The route extension can't tell whether its app still runs, so it ends by itself 15 minutes after the app last asked for its status. During a call the app asks once a minute. If Skydive ends a long call, the app dials again on the same screen share, up to three times in a row.

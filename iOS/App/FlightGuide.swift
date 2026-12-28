@@ -49,7 +49,11 @@ struct FlightGuide: View {
         if model.signingIn { return Page(title: "Finish signing in", words: "Approve in the browser, then come back here.") }
         if model.supportStep.busy { return Page(title: "Preparing your iPhone", words: "Keep Mobile Dive open. This happens once.") }
         if busy {
-            if !model.todo.isEmpty { return Page(title: model.todoNow == 2 ? "Go back online" : "Go offline for a moment", words: model.todoNow == 2 ? "" : "iOS can’t open its controls on cellular alone.", steps: model.todo, now: model.todoNow) }
+            if !model.todo.isEmpty {
+                // The last step always turns the network on again.
+                let online = model.todoNow == model.todo.count - 1
+                return Page(title: online ? "Go back online" : "Go offline for a moment", words: online ? "" : "iOS can’t open its controls on cellular alone.", steps: model.todo, now: model.todoNow)
+            }
             return Page(title: "Checking your iPhone", words: "If iOS asks to add a VPN, tap Allow and enter your passcode.", note: model.status)
         }
         if fresh {

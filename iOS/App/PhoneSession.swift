@@ -7,7 +7,7 @@ import UIKit
 struct PilotInstructions {
     let text:String
     init(width:Int,height:Int,folds:Bool=false,earlier:String?=nil,aloud:Bool=false) {
-        let fold=folds ? " This iPhone folds and can switch between two screens. Then the picture gets black bars. Only tap the screen between them." : ""
+        let fold=folds ? " This iPhone folds and can switch between two screens. Then the picture gets black bars. Only tap the screen between them." + PhoneMove.sideBySide : ""
         let before=earlier.map {
             " The connection dropped for a moment and is back. The owner is still here and may not have noticed. Don't greet them or mention it. If you were in the middle of something, go on with it now by yourself, from the screen as it is, without repeating steps that already worked. If you were done, wait for them."+($0.isEmpty ? "":" The last thing you told them was: \"\($0.prefix(600))\".")
         } ?? ""

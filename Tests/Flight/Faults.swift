@@ -65,6 +65,8 @@ import Foundation
         catalogue()
         try guide()
         ports()
+        loads()
+        try placement()
         await loopback()
         await plan()
         for key in ["flight.port","flight.port.boot"] {UserDefaults.standard.removeObject(forKey:key)}
@@ -103,6 +105,16 @@ import Foundation
         check(fault(.dial,.refused){$0.localNetworkDenied=true;$0.searched=true}==31,"a full search needs no lookup")
         check(fault(.dial,.refused){$0.developerMode=false}==40,"Developer Mode explains the rest")
         check(fault(.dial,.refused){$0.developerMode=nil}==31,"unknown is not off")
+        // The same code, with the way out that fits this phone.
+        func way(_ edit:(inout FlightFinding)->Void)->FlightFault {
+            var finding=FlightFinding(last:.at(.dial,.refused));finding.developerMode=true;finding.searched=true;edit(&finding)
+            return .opening(finding)
+        }
+        let ways=[way{_ in},way{$0.restarted=true},way{$0.restarted=true;$0.throughVPN=true},way{$0.restarted=true;$0.throughVPN=true;$0.withoutWiFi=true},
+                  way{$0.developerMode=nil},way{$0.searched=false}]
+        check(ways.map(\.title)==["Restart to bring back controls","Reset Developer Mode","Turn off your other VPN","Join Wi-Fi and try again","Restart to bring back controls","Restart to bring back controls"],"\(ways.map(\.title))")
+        check(ways[4].steps[0].contains("Developer Mode is on") && ways[5].steps[0].contains("Try again"),"the cheap check comes first")
+        check(ways.allSatisfy{$0.code==31 && $0.message.count<=190 && $0.steps.allSatisfy{$0.hasSuffix(".") && $0.count<=190}},"every way is short")
         check(fault(.verify,.rejected)==33 && fault(.pairing,.rejected)==33,"pair again")
         check(fault(.verify,.identity)==34 && fault(.verify,.closed)==35,"identity and stall")
         check(fault(.tunnel,.timeout)==36 && fault(.listener,.timeout)==36 && fault(.services,.timeout)==37,"later stages")
@@ -138,12 +150,52 @@ import Foundation
         FlightPort.remember(58104,store:store,boot:1000)
         check(FlightPort.remembered(store:store,boot:1004)==58104,"same boot")
         check(FlightPort.remembered(store:store,boot:5000)==nil && FlightPort.remembered(store:store,boot:0)==nil,"forgotten after a restart")
+        check(!FlightPort.missing(store:store,boot:5000) && !FlightPort.missing(store:store,boot:5004),"the first failure and a second try")
+        check(FlightPort.missing(store:store,boot:9000) && FlightPort.missing(store:store,boot:9004),"a restart didn't help")
+        FlightPort.remember(58104,store:store,boot:1000)
+        check(!FlightPort.missing(store:store,boot:9000),"it worked in between")
         store.set(80,forKey:"flight.port")
         check(FlightPort.remembered(store:store,boot:1000)==nil,"a damaged value is ignored")
         store.removePersistentDomain(forName:"flight.port.test")
         check(FlightPort.bootTime()>1_000_000_000,"boot time")
         check(LoopbackProbe.isVPN([100,64,0,2]) && LoopbackProbe.isVPN([10,8,0,2]) && LoopbackProbe.isVPN([192,168,9,2]),"VPN addresses")
         check(!LoopbackProbe.isVPN([192,0,0,6]) && !LoopbackProbe.isVPN([10,7,0,2]) && !LoopbackProbe.isVPN([]),"system and own tunnels")
+    }
+
+    /// The app can close while Apple's code loads the AI. It tries twice, and again after a restart.
+    static func loads() {
+        let store=UserDefaults(suiteName:"mind.loads.test")!
+        store.removePersistentDomain(forName:"mind.loads.test")
+        func lost(_ boot:Int)->Int {MindLoads.lost(boot:boot,store:store)}
+        check(lost(1000)==0,"nothing lost")
+        MindLoads.begin(boot:1000,store:store);MindLoads.end(store:store)
+        check(lost(1000)==0,"a load that ended")
+        MindLoads.begin(boot:1000,store:store)
+        check(lost(1002)==1 && lost(1002)<MindLoads.limit,"one more try")
+        MindLoads.begin(boot:1002,store:store)
+        check(lost(1000)==MindLoads.limit,"then no more by itself")
+        check(lost(5000)==0,"a restart begins again")
+        MindLoads.begin(boot:5000,store:store)
+        check(lost(5000)==1,"counted anew")
+        store.removePersistentDomain(forName:"mind.loads.test")
+    }
+
+    /// iOS prepares the AI for another chip without a word when its compiler fails.
+    static func placement() throws {
+        let package=FileManager.default.temporaryDirectory.appending(path:"placement-\(UUID().uuidString).mpsgraphpackage")
+        try FileManager.default.createDirectory(at:package,withIntermediateDirectories:true)
+        defer {try? FileManager.default.removeItem(at:package)}
+        func missing(_ graph:String,_ version:[String:Any])throws->[String] {
+            try PropertyListSerialization.data(fromPropertyList:["Package Version":["7.1.5":version]],format:.binary,options:0).write(to:package.appending(path:"manifest.plist"))
+            try Data(graph.utf8).write(to:package.appending(path:"specialized_model_0.mpsgraph"))
+            return Placement.missing(package)
+        }
+        let used="[\n \"{\\n \\\"entryFunctionName\\\" : \\\"extend_4096_8_A5-x\\\",\\n \\\"a\\\" : {\\\"entryFunctionName\\\" : \\\"\\\"}}\",\n \"{\\n \\\"entryFunctionName\\\" : \\\"prompt_opt_64_2-Nn\\\"}\"\n]"
+        let version:[String:Any]=["ANERegionsHash":["h18p":"C3_A1"],"Optimized Resources Used":[used:[String]()]]
+        check(try missing("..extend_4096_8_A5-x_0_ANE_region_0_0..prompt_opt_64_2-Nn_1_ANE_region_0_0",version).isEmpty,"all on the Neural Engine")
+        check(try missing("..extend_4096_8_A5-x_0_ANE_region_0_0..prompt_opt_64_2-Nn",version)==["prompt_opt_64_2-Nn"],"one function fell back")
+        check(try missing("nothing",version).count==2,"both fell back")
+        check(try missing("nothing",[:]).isEmpty,"unknown files are left alone")
     }
 
     static func loopback() async {

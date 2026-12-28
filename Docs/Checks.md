@@ -225,6 +225,23 @@ Internal testing only. Checked on an iPhone 17 Pro with a test copy of the app t
 
 Known: it can miss that it is done and repeat a step. Not verified: a real call with a shared screen, setup from start to end in the background, other iPhones.
 
+### 1.0 (45)
+
+- Three shortcut actions from [#34](https://github.com/PallavAg/mobile-dive/pull/34) and the two apps side by side from [#37](https://github.com/PallavAg/mobile-dive/pull/37). Their authors tried them: the shortcuts on an iPhone 17 Pro on Wi-Fi and once on cellular, Split View once on an iPhone Duo. We didn't repeat either.
+- A start in Airplane Mode asks for a network first. The setup page called that step "Go offline for a moment", which is the opposite. It now says "Go back online", and also names Wi-Fi for a phone that has no signal. Checked in the simulator.
+- Not checked: a call that stays on cellular after the shortcut.
+
+### 1.0 (44)
+
+- A tester's iPhone Duo (iOS 27.4 beta) closed build 43 behind another app. It was the first load of the AI, right after its setup, inside Apple's graphics code. No `catch` sees that.
+- The likely cause: iOS only takes the Neural Engine as a preference. When its compiler fails, iOS says nothing, makes that half ready for another chip and calls it done. On an iPhone 17 Pro this happened in 2 of 3 full setups that began by deleting an earlier one, once in each half (30 seconds instead of 549, 4 instead of 50). With the big half broken, every load ended with iOS closing the app, in front and behind. The Duo's own files can't be seen, so this isn't proven for it.
+- A broken half names no Neural Engine part for its function in Apple's prepared files. The app now looks for that after each half and before each load, and prepares the half again, up to three times. On the iPhone 17 Pro it found a broken half when it opened, repaired it in 57 seconds and worked. Good files for the chips of the iPhone 17 Pro and 18 Pro pass.
+- When setup ends behind another app, the first load waits until Mobile Dive is open. On the iPhone 17 Pro a setup of ten minutes behind Settings ended that way.
+- If the app closes twice while it loads the AI, it stops loading by itself and offers a restart or a new setup. Before, it would have closed again at every start. Checked with a crash on purpose, then a new setup, which worked.
+- Another tester with an early beta of iOS 27.0 couldn't open build 43 at all: Apple's model package names a function that beta lacks. The app never calls it and no longer needs it to open. Not tried on that beta, and it could lack more.
+- MD-31 now leads with a restart. It names Wi-Fi, another VPN or Developer Mode first when the phone's own state points there, and doesn't ask for a restart twice.
+- Not verified: the Duo itself, and whether switching Developer Mode off and on brings the service back.
+
 ### 1.0 (43)
 
 - Setup, the choice between the three AIs, a download, a setup and a failed one were checked in the simulator with stand-ins for the services. The download and the setup themselves haven't changed since build 42.

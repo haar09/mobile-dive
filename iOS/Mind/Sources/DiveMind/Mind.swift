@@ -57,15 +57,32 @@ public actor Mind {
     // MARK: Getting ready
 
     private static let options = SpecializationOptions(preferredComputeUnitKind: .neuralEngine)
-    /// iOS turns the files into code for this chip once. It takes minutes, and
-    /// iOS keeps the result until its next update.
-    public static func lacks(_ folder: URL) -> [Int] {
-        parts(folder).enumerated().filter { (try? AIModelCache.default.model(for: $0.element, options: options)) == nil }.map(\.offset)
+    /// The halves iOS has to make ready: gone, or made for another chip than the Neural Engine.
+    public static func lacks(_ folder: URL, build: String) -> [Int] {
+        let astray = astray(build)
+        return parts(folder).enumerated().filter { astray.contains($0.offset) || (try? AIModelCache.default.model(for: $0.element, options: options)) == nil }.map(\.offset)
     }
-    public static func prepare(_ part: URL) async throws {
-        if (try? AIModelCache.default.model(for: part, options: options)) != nil { return }
-        _ = try await AIModel.specialize(contentsOf: part, options: options, cache: .default, cachePolicy: .persistent)
+    private static func astray(_ build: String) -> Set<Int> {
+        // The half that reads the picture has one function, called main.
+        Set(Placement.packages(build: build).flatMap(Placement.missing).map { $0.hasPrefix("main") ? 0 : 1 })
     }
+    /// iOS turns the files into code for this chip once. It takes minutes, and iOS keeps
+    /// the result until its next update. Its compiler can fail for a moment, so it is asked again.
+    public static func prepare(_ folder: URL, half: Int, build: String, note: @Sendable (String) -> Void) async throws {
+        for attempt in 1... {
+            try Task.checkCancellation()
+            guard lacks(folder, build: build).contains(half) else { return }
+            if attempt > 1 || astray(build).contains(half) {
+                note("part \(half + 1) isn’t made for the Neural Engine, try \(attempt)")
+                forget(folder, only: half)
+                guard attempt < 4 else { throw Astray() }
+                try await Task.sleep(for: .seconds(attempt * 5))
+            }
+            _ = try await AIModel.specialize(contentsOf: parts(folder)[half], options: options, cache: .default, cachePolicy: .persistent)
+        }
+    }
+    /// iOS made it ready for another chip each time.
+    public struct Astray: LocalizedError { public var errorDescription: String? { "iOS couldn’t prepare the AI for the Neural Engine. Restart this iPhone, then try again." } }
 
     /// The name iOS gives this phone's chip, like h18p.
     public static var chip: String { AIModel.deviceArchitectureName }
@@ -75,9 +92,9 @@ public actor Mind {
     }
     /// After an update of the app, what iOS made can be out of date. It is still
     /// there but never opens, until it is deleted and made again.
-    public static func mend(_ folder: URL, half: Int) async throws {
+    public static func mend(_ folder: URL, half: Int, build: String, note: @Sendable (String) -> Void) async throws {
         forget(folder, only: half)
-        try await prepare(parts(folder)[half])
+        try await prepare(folder, half: half, build: build, note: note)
     }
 
     /// Loads both halves and reads the instructions once, so no request has to.

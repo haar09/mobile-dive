@@ -106,8 +106,8 @@ import XCTest
         defer {app.terminate()}
         connection(app,"flight.guide").tap()
         button(app,"flight.verify").tap()
-        visible(app,"Controls aren’t running")
-        XCTAssertTrue(app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH %@","Step 1. Check that Developer Mode is on")).firstMatch.waitForExistence(timeout:6))
+        visible(app,"Restart to bring back controls")
+        XCTAssertTrue(app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH %@","Step 1. Restart your iPhone")).firstMatch.waitForExistence(timeout:6))
         let details=button(app,"flight.fault.details")
         XCTAssertTrue(details.label.contains("MD-31"))
         XCTAssertGreaterThanOrEqual(details.frame.height,44)

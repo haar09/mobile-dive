@@ -59,13 +59,16 @@ import DiveMind
     /// iOS prepares a model for one place, so it has to stay put.
     private static let home = URL.applicationSupportDirectory.appending(path: "Mind-" + version)
     /// What it was made ready for. A new iOS starts over.
-    private static var stamp: String { version + " " + FlightReport.system("kern.osversion") }
+    private static var stamp: String { version + " " + build }
+    private static var build: String { FlightReport.system("kern.osversion") }
 
     private init() {
         #if canImport(DiveMind)
         // It needs about 4 GB for itself.
         guard ProcessInfo.processInfo.physicalMemory > 7_000_000_000 else { return }
         state = Self.here && UserDefaults.standard.string(forKey: Self.slot) == Self.stamp ? .ready : .waiting
+        // Behind other apps iOS may end it at any time, which says nothing about the AI.
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { _ in MindLoads.end() }
         #endif
     }
     var facts: String {
@@ -107,10 +110,11 @@ import DiveMind
                 try await fetch()
                 let begun = Date()
                 state = .preparing(begun, part: 1)
-                if jam != nil { await loosen() }
+                if jam != nil || MindLoads.lost(boot: FlightPort.bootTime()) >= MindLoads.limit { await loosen() }
                 MindLog.add("speech files for \(await PhoneEars.locale().identifier)")
                 try await PhoneEars.install()
-                for (index, part) in Mind.parts(Self.home).enumerated() {
+                let home = Self.home, build = Self.build
+                for index in Mind.parts(home).indices {
                     state = .preparing(begun, part: index + 1)
                     let start = Date()
                     MindLog.add("preparing part \(index + 1) · \(MindLog.vitals())")
@@ -120,15 +124,16 @@ import DiveMind
                         }
                     }
                     defer { pulse.cancel() }
-                    try await Task.detached(priority: .userInitiated) { try await Mind.prepare(part) }.value
+                    try await Task.detached(priority: .userInitiated) { try await Mind.prepare(home, half: index, build: build) { MindLog.add($0) } }.value
                     MindLog.add("prepared part \(index + 1) in \(Int(-start.timeIntervalSinceNow)) s · \(MindLog.vitals())")
                 }
                 let took = -begun.timeIntervalSinceNow
                 if took > 60 { UserDefaults.standard.set(took, forKey: "mind.took") }
                 UserDefaults.standard.set(Self.stamp, forKey: Self.slot)
                 state = .ready
-                // The first load belongs to it. Without background time, iOS would pause it behind other apps.
-                await test()
+                // The first load belongs to it. Behind other apps it waits until the owner is back: there,
+                // Apple's code closed the app on an iPhone Duo with iOS 27.4, and nothing can catch that.
+                if UIApplication.shared.applicationState == .active { await test() } else { MindLog.add("ready behind another app, so it loads when this one opens") }
                 hold.end(true)
             } catch where Task.isCancelled {
                 hold.end(false)
@@ -143,6 +148,12 @@ import DiveMind
         #endif
     }
     #if canImport(DiveMind)
+    /// Loads it, and leaves a mark in case the app doesn't live to see the end.
+    nonisolated private static func open(_ home: URL) async throws -> Mind {
+        if await UIApplication.shared.applicationState == .active { MindLoads.begin(boot: FlightPort.bootTime()) }
+        defer { MindLoads.end() }
+        return try await Mind(home, instructions: MindWords.manual)
+    }
     /// It was prepared but didn't open. If it still doesn't, iOS has to make it again.
     private func loosen() async {
         sleep()
@@ -151,8 +162,13 @@ import DiveMind
         let broken = jam?.part == 1 ? 1 : nil
         jam = nil
         let home = Self.home
+        guard MindLoads.lost(boot: FlightPort.bootTime()) < MindLoads.limit else {
+            MindLog.add("loading closed the app, so it is prepared again")
+            MindLoads.end()
+            return Mind.forget(home)
+        }
         do {
-            _ = try await Task.detached(priority: .userInitiated) { try await Mind(home, instructions: MindWords.manual) }.value
+            _ = try await Task.detached(priority: .userInitiated) { try await Self.open(home) }.value
             MindLog.add("it opens again")
         } catch {
             MindLog.add("still doesn’t open, so it is prepared again · \(error) · \(MindLog.vitals())")
@@ -241,12 +257,12 @@ import DiveMind
     private static let mended = "mind.mended"
     private func mend(_ home: URL) async throws {
         #if canImport(DiveMind)
-        let start = Date(), hold = UIApplication.shared.beginBackgroundTask()
+        let start = Date(), hold = UIApplication.shared.beginBackgroundTask(), build = Self.build
         mending = start
         defer { mending = nil; UIApplication.shared.endBackgroundTask(hold) }
         UserDefaults.standard.set(FlightReport.heading(nil) + Self.stamp, forKey: Self.mended)
         MindLog.add("repairing the half that reads the picture · \(MindLog.vitals())")
-        do { try await Task.detached(priority: .userInitiated) { try await Mind.mend(home, half: 0) }.value } catch {
+        do { try await Task.detached(priority: .userInitiated) { try await Mind.mend(home, half: 0, build: build) { MindLog.add($0) } }.value } catch {
             MindLog.add("repairing failed · \(error) · \(MindLog.vitals())")
             throw Jam(cause: "\(error)", part: 0)
         }
@@ -289,19 +305,24 @@ import DiveMind
         // It just failed several times in a row.
         if jam != nil, jammedAt.timeIntervalSinceNow > -30 { return }
         guard state == .ready || jam != nil && work == nil, mind == nil else { return }
+        let lost = MindLoads.lost(boot: FlightPort.bootTime())
+        if lost > 0 { MindLog.add("the app closed while it loaded the AI, \(lost) in a row") }
+        guard lost < MindLoads.limit else { return failed(Jam(cause: "loading closed the app", part: nil)) }
         let home = Self.home, start = Date(), fresh = UserDefaults.standard.string(forKey: Self.mended) != FlightReport.heading(nil) + Self.stamp
         loading = true
         MindLog.add("loading · \(MindLog.vitals())")
+        let build = Self.build
         mind = Task.detached(priority: .userInitiated) {
             // Loading a model that isn't prepared would take minutes without a word.
-            let lacks = Mind.lacks(home)
+            let lacks = Mind.lacks(home, build: build)
+            if !lacks.isEmpty { MindLog.add("not ready for the Neural Engine: part \(lacks.map { $0 + 1 })") }
             guard !lacks.contains(1) else { throw Unprepared() }
             var fresh = fresh
             // A repair that was cut short.
             if !lacks.isEmpty { fresh = false; try await self.mend(home) }
             for attempt in 1... {
                 do {
-                    let mind = try await Mind(home, instructions: MindWords.manual)
+                    let mind = try await Self.open(home)
                     MindLog.add(String(format: "loaded in %.1f s · ", -start.timeIntervalSinceNow) + MindLog.vitals())
                     return mind
                 } catch {
@@ -357,7 +378,7 @@ import DiveMind
     }
     /// It can't be loaded now. A call goes on without it.
     struct Jam: LocalizedError { let cause: String, part: Int?; var errorDescription: String? { "iOS couldn’t open the AI on this iPhone." } }
-    struct Unprepared: LocalizedError { var errorDescription: String? { "iOS removed the prepared AI. Get it ready again under Settings, Your AI." } }
+    struct Unprepared: LocalizedError { var errorDescription: String? { "iOS has to prepare the AI again. Start it under Settings, Your AI." } }
 
     /// Reads the screen while the owner still talks. Never waits for loading.
     func look(_ picture: CGImage?) {
