@@ -1,3 +1,4 @@
+// Modified for Glidra by @haar09. See NOTICE.
 import Foundation
 import SwiftUI
 import Security
@@ -131,7 +132,7 @@ final class TestRun:@unchecked Sendable {
             defer {busy=false}
             do {
                 try await tunnel.remove();try PairStore.clear()
-                paired=false;repairSuggested=false;hit=false;title="Pairing removed";info="Remove Mobile Dive in Developer Mode to revoke the iOS pairing too."
+                paired=false;repairSuggested=false;hit=false;title="Pairing removed";info="Remove Glidra in Developer Mode to revoke the iOS pairing too."
                 mark("removed")
             } catch {fail((error as? FlightFault) ?? .vpnStop)}
         }
@@ -173,7 +174,7 @@ final class TestRun:@unchecked Sendable {
             if !busy && !pairing {title="Show the target";info="Keep the round target in view and try again."}
             return
         }
-        busy=true;hit=false;touched=false;armed=false;fault=nil;title="Preparing";info="Stay in Mobile Dive."
+        busy=true;hit=false;touched=false;armed=false;fault=nil;title="Preparing";info="Stay in Glidra."
         events=[]
         mark("test-requested")
         task=Task { [self] in
@@ -185,7 +186,7 @@ final class TestRun:@unchecked Sendable {
                 waitActive:{try await self.waitActive($0)},
                 say:{self.info=$0},
                 renewed:{self.tunnel=$0;self.run=$1}))
-            var result="Test stopped",detail="Keep Mobile Dive visible and try again."
+            var result="Test stopped",detail="Keep Glidra visible and try again."
             var routeStarted=false,problem:FlightFault?
             do {
                 let pairing=try PairStore.read()

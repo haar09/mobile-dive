@@ -1,3 +1,4 @@
+// Modified for Glidra by @haar09. See NOTICE.
 import Foundation
 @preconcurrency import BackgroundTasks
 import Darwin
@@ -226,7 +227,7 @@ import UIKit
         self.expired = expired
         Self.current = self
         waiting = true
-        let request = BGContinuedProcessingTaskRequest(identifier: Self.identifier, title: "Pair with Mobile Dive",
+        let request = BGContinuedProcessingTaskRequest(identifier: Self.identifier, title: "Pair with Glidra",
             subtitle: "Settings › Privacy & Security › Developer Mode")
         request.strategy = .fail
         // If iOS declines, the short background allowance still applies and its
@@ -264,7 +265,7 @@ import UIKit
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.identifier)
             return
         }
-        if paired { task.updateTitle("Paired", subtitle: "Return to Mobile Dive") }
+        if paired { task.updateTitle("Paired", subtitle: "Return to Glidra") }
         task.progress.completedUnitCount = task.progress.totalUnitCount
         task.setTaskCompleted(success: paired)
         self.task = nil
@@ -282,7 +283,7 @@ private final class PairConnection: @unchecked Sendable {
 
 private func runPairWorker(_ work: @escaping @Sendable () -> Void) {
     let thread = Thread(block: work)
-    thread.name = "Mobile Dive local pairing"
+    thread.name = "Glidra local pairing"
     thread.qualityOfService = .userInitiated
     thread.stackSize = 8 * 1024 * 1024
     thread.start()
@@ -307,7 +308,7 @@ private final class PairHost: @unchecked Sendable {
         }
         // iOS 27 Settings handles the owner's authorization for this same-
         // device mode. Do not request a PIN or a re-advertising identity.
-        if let e = pairable_host_prepare("Mobile Dive", nil, true, &host, &service, &bytes, &count, nil) {
+        if let e = pairable_host_prepare("Glidra", nil, true, &host, &service, &bytes, &count, nil) {
             idevice_error_free(e)
             throw FlightFault.pairSetup
         }

@@ -1,3 +1,4 @@
+// Modified for Glidra by @haar09. See NOTICE.
 import AppIntents
 import SwiftUI
 import WidgetKit
@@ -27,7 +28,7 @@ struct CallButton: ControlWidget {
             }
             .tint(phase == .stopping ? .orange : phase == .live ? .red : .cyan)
         }
-        .displayName("Mobile Dive")
-        .description("Start or end a Mobile Dive call.")
+        .displayName("Glidra")
+        .description("Start or end a Glidra call.")
     }
 }

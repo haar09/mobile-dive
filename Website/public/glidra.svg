@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>Glidra</title>
+  <defs>
+    <linearGradient id="sky" x1=".28" y1=".02" x2=".73" y2=".97">
+      <stop stop-color="#84f8f3"/><stop offset=".5" stop-color="#20c2ff"/><stop offset=".85" stop-color="#177bff"/><stop offset="1" stop-color="#494ef1"/>
+    </linearGradient>
+    <radialGradient id="mist" cx=".1" cy=".35" r=".75">
+      <stop stop-color="#7cfff1"/><stop offset="1" stop-color="#6bfff1" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1=".35" y1="0" x2=".65" y2="1">
+      <stop stop-color="#fff"/><stop offset=".5" stop-color="#c5ffff" stop-opacity=".2"/><stop offset="1" stop-color="#b9acff"/>
+    </linearGradient>
+    <linearGradient id="porcelain" x1="0" y1=".3" x2=".75" y2="1">
+      <stop stop-color="#fff"/><stop offset=".64" stop-color="#fcffff"/><stop offset="1" stop-color="#e0eeff"/>
+    </linearGradient>
+    <filter id="soft" x="-.5" y="-.5" width="2" height="2"><feGaussianBlur stdDeviation="7"/></filter>
+    <filter id="bend" x="-.5" y="-.5" width="2" height="2"><feGaussianBlur stdDeviation="2.5"/></filter>
+    <path id="cloud" d="M28 109C14 63 48 30 88 38C95 39 99 37 104 31C136 -5 212 17 201 84C200 90 203 94 209 96C260 114 252 185 209 192C200 194 197 197 192 205C173 242 123 250 93 222C86 215 83 215 74 216C18 223 -8 167 23 127C29 120 30 116 28 109Z"/>
+    <path id="pointer" d="M82.1 102.5C77 85.5 88.05 77 103.35 82.1L161.15 99.1C174.75 103.35 175.6 112.7 163.7 120.35L153.5 126.3C149.25 128.85 148.4 132.25 152.65 136.5L167.1 150.95C179 162.85 162 179.85 150.1 167.95L135.65 153.5C131.4 149.25 128.85 150.1 125.45 155.2L119.5 164.55C111.85 176.45 102.5 175.6 98.25 161.15Z"/>
+    <clipPath id="inside"><path d="M28 109C14 63 48 30 88 38C95 39 99 37 104 31C136 -5 212 17 201 84C200 90 203 94 209 96C260 114 252 185 209 192C200 194 197 197 192 205C173 242 123 250 93 222C86 215 83 215 74 216C18 223 -8 167 23 127C29 120 30 116 28 109Z"/></clipPath>
+  </defs>
+  <use href="#cloud" fill="url(#sky)"/>
+  <g clip-path="url(#inside)">
+    <use href="#cloud" fill="url(#mist)"/>
+    <use href="#cloud" transform="translate(-5 -10)" fill="none" stroke="#1b51d4" opacity=".6" stroke-width="18" filter="url(#soft)"/>
+    <use href="#cloud" transform="translate(2 5)" fill="none" stroke="#faffff" opacity=".7" stroke-width="11" filter="url(#soft)"/>
+    <use href="#cloud" fill="none" stroke="url(#rim)" opacity=".8" stroke-width="8" filter="url(#bend)"/>
+    <path d="M116 50C126 34 145 29 159 32M45 89Q50 62 76 57" fill="none" stroke="#fff" opacity=".56" stroke-linecap="round" stroke-width="5" filter="url(#bend)"/>
+    <use href="#pointer" transform="translate(3 10)" fill="#134dce" opacity=".52" filter="url(#soft)"/>
+    <use href="#pointer" transform="translate(1 4)" fill="#177ad6" opacity=".6" filter="url(#bend)"/>
+    <use href="#pointer" transform="translate(0 3)" fill="#afdaff"/>
+    <use href="#pointer" fill="url(#porcelain)" stroke="white" stroke-width="1.5"/>
+  </g>
+</svg>

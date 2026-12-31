@@ -1,3 +1,4 @@
+// Modified for Glidra by @haar09. See NOTICE.
 import CoreGraphics
 import Foundation
 
@@ -440,7 +441,7 @@ import Foundation
             guard !Task.isCancelled else { return }
             note(String(format: "instant %@ %.2fs after the voice, took %.2fs", ok ? "done" : "failed", started - quietAt, now - started))
             if ok {
-                history.append(["role": "user", "content": "The owner says: " + words + "\n(Mobile Dive already did that by itself.)"])
+                history.append(["role": "user", "content": "The owner says: " + words + "\n(Glidra already did that by itself.)"])
                 history.append(["role": "assistant", "content": "OK."])
                 onStep?(.success)
             } else if gestures.contains(where: \.types) {
@@ -617,7 +618,7 @@ import Foundation
                     } else if gone || strikes > 4 {
                         // The call goes on. Much of it needs no model.
                         finished = true
-                        tell(error is PhoneMind.Jam ? "The AI didn’t load. Restart this iPhone, then call again. I can still open apps, scroll, type and do sums." : gone ? "The AI isn’t set up. Open Mobile Dive, Settings, Your AI. I can still open apps, scroll, type and do sums." : "The AI stopped working on that. Please ask again.")
+                        tell(error is PhoneMind.Jam ? "The AI didn’t load. Restart this iPhone, then call again. I can still open apps, scroll, type and do sums." : gone ? "The AI isn’t set up. Open Glidra, Settings, Your AI. I can still open apps, scroll, type and do sums." : "The AI stopped working on that. Please ask again.")
                         trail.end(answered, now: now)
                         onStep?(.failed)
                         return
@@ -1015,7 +1016,7 @@ import Foundation
         request.httpMethod = "POST"
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Mobile Dive", forHTTPHeaderField: "X-Title")
+        request.setValue("Glidra", forHTTPHeaderField: "X-Title")
         request.networkServiceType = .responsiveData
         request.httpBody = try JSONSerialization.data(withJSONObject: setup.body(messages, hands: hands, folds: capture?.pose?.folds == true))
         let looked = seen, started = now, sent = request
@@ -1284,7 +1285,7 @@ final class RouterEars: @unchecked Sendable {
     init(key: String, model: RouterSetup.Ears) {
         var request = URLRequest(url: URL(string: "wss://openrouter.ai/api/alpha/realtime?model=" + model.rawValue + Self.settings)!, timeoutInterval: 20)
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
-        request.setValue("Mobile Dive", forHTTPHeaderField: "X-Title")
+        request.setValue("Glidra", forHTTPHeaderField: "X-Title")
         socket = session.webSocketTask(with: request)
         socket.maximumMessageSize = 1 << 20
     }

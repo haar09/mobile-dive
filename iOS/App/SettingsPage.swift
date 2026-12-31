@@ -1,3 +1,4 @@
+// Modified for Glidra by @haar09. See NOTICE.
 import AVFAudio
 import SwiftUI
 import UserNotifications
@@ -75,21 +76,24 @@ struct SettingsPage: View {
                 Outside(title: "Fix a problem", icon: "wrench.and.screwdriver", link: FlightFault.guide)
             }
             FlightSection(title: "About") {
-                Outside(title: "Privacy", icon: "hand.raised", link: URL(string: "https://skydiveios.com/privacy")!)
-                Outside(title: "GitHub", icon: "chevron.left.forwardslash.chevron.right", link: URL(string: "https://github.com/PallavAg/mobile-dive")!)
-                Outside(title: "@pallavmac on X", icon: "at", link: Maker.x)
+                NavigationLink { LicensesPage() } label: {
+                    FlightRow(title: "Open source licenses", icon: "doc.text") { RowArrow() }
+                }.buttonStyle(RowButton())
+                Outside(title: "Privacy", icon: "hand.raised", link: Maker.privacy)
+                Outside(title: "GitHub", icon: "chevron.left.forwardslash.chevron.right", link: Maker.github)
+                Outside(title: "Instagram · @halukardaisilo", icon: "at", link: Maker.instagram)
                 Outside(title: "Buy me a coffee", icon: "cup.and.saucer", link: Maker.coffee)
             }
             if signedIn, brain != .phone {
                 FlightSection {
                     Button { leaving = true } label: { FlightRow(title: "Sign out of \(brain.account)", icon: "rectangle.portrait.and.arrow.right") }
                         .buttonStyle(RowButton()).accessibilityIdentifier("flight.logout")
-                        .confirmationDialog("Sign out of Mobile Dive?", isPresented: $leaving, titleVisibility: .visible) {
+                        .confirmationDialog("Sign out of Glidra?", isPresented: $leaving, titleVisibility: .visible) {
                             Button("Sign out", role: .destructive, action: signOut)
                         }
                 }
             }
-            Text("Mobile Dive \(Bundle.main.version)\nAn independent app").font(.footnote).foregroundStyle(FlightPalette.detail).lineSpacing(3)
+            Text("Glidra \(Bundle.main.version)\nMaintained by @halukardaisilo").font(.footnote).foregroundStyle(FlightPalette.detail).lineSpacing(3)
                 .multilineTextAlignment(.center).frame(maxWidth: .infinity).textSelection(.enabled)
         }
         .task(id: scene) {
@@ -227,5 +231,33 @@ private extension Bundle {
     var version: String {
         let read = { (key: String) in self.object(forInfoDictionaryKey: key) as? String ?? "" }
         return "\(read("CFBundleShortVersionString")) (\(read("CFBundleVersion")))"
+    }
+}
+
+private struct LicensesPage: View {
+    private let documents = [
+        "NOTICE", "MobileDive-LICENSE", "Apache-2.0", "Context-LICENSE", "DiveMind-LICENSES",
+        "DiveVoice-LICENSES", "RoamRun-LICENSE", "THIRD-PARTY-LICENSES", "Unicode-License",
+        "VoiceGlowKit-LICENSE", "WebRTC", "WebRTC-BSD", "iphone-control-LICENSE", "webpki-roots-LICENSE"
+    ]
+
+    var body: some View {
+        List(documents, id: \.self) { name in
+            NavigationLink(name) {
+                ScrollView {
+                    Text(verbatim: contents(name)).font(.footnote).textSelection(.enabled).padding()
+                }
+                .navigationTitle(name).navigationBarTitleDisplayMode(.inline)
+            }
+        }
+        .navigationTitle("Open source licenses")
+    }
+
+    private func contents(_ name: String) -> String {
+        guard let url = Bundle.main.url(forResource: name, withExtension: "txt"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else {
+            return "This notice is unavailable. See the licenses on GitHub at \(Maker.github.absoluteString)."
+        }
+        return text
     }
 }

@@ -1,3 +1,4 @@
+// Modified for Glidra by @haar09. See NOTICE.
 import ActivityKit
 import AppIntents
 import SwiftUI
@@ -89,10 +90,10 @@ private struct CallTitle: View {
         .lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
     }
     private var more: Text {
-        guard let stage = call.stage else { return call.since.map { Text($0, style: .timer) } ?? Text("Mobile Dive") }
+        guard let stage = call.stage else { return call.since.map { Text($0, style: .timer) } ?? Text("Glidra") }
         let step = stage.step > 0 ? "Step \(stage.step)" : ""
         if let began = stage.began { return Text(step.isEmpty ? "" : step + " · ") + Text(began, style: .timer) }
-        guard stage.kind.ended, let took = stage.took else { return Text("Mobile Dive") }
+        guard stage.kind.ended, let took = stage.took else { return Text("Glidra") }
         let steps = stage.step > 0 ? "\(stage.step) step\(stage.step == 1 ? "" : "s") · " : ""
         return Text(steps + Duration.seconds(took).formatted(.units(allowed: [.minutes, .seconds], width: .abbreviated, fractionalPart: .hide)))
     }

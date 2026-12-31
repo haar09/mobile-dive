@@ -1,3 +1,4 @@
+// Modified for Glidra by @haar09. See NOTICE.
 import Foundation
 @preconcurrency import NetworkExtension
 
@@ -83,7 +84,7 @@ import Foundation
                 config.serverAddress="This iPhone"
                 config.disconnectOnSleep=true
                 manager.protocolConfiguration=config
-                manager.localizedDescription="Mobile Dive Local"
+                manager.localizedDescription="Glidra Local"
             }
             if !manager.isEnabled || manager.isOnDemandEnabled {
                 manager.isOnDemandEnabled=false

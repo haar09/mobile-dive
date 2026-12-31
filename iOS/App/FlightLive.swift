@@ -1,3 +1,4 @@
+// Modified for Glidra by @haar09. See NOTICE.
 import SwiftUI
 import UIKit
 import Combine
@@ -181,7 +182,7 @@ import AVFAudio
     /// Without notifications there is no other way to show a question.
     private func comeForward() async {
         guard phase == .live,app.applicationState != .active,let driver,let own=Bundle.main.bundleIdentifier else {return}
-        _=await driver.issue(.open("Mobile Dive"),app:own,before:now+3)
+        _=await driver.issue(.open("Glidra"),app:own,before:now+3)
     }
     func dismissError(){fault=nil;status="";checked=false}
     func clear(){guard phase == .idle else {return};dismissError();lastAnswer=nil}
@@ -714,7 +715,7 @@ import AVFAudio
                         try await self.verifyFront(id,control:control,path:path)
                         await self.followFold(id,driver:control)
                         guard self.app.applicationState == .active else {throw CancellationError()}
-                        self.todo=[];self.status="Keep Mobile Dive open."
+                        self.todo=[];self.status="Keep Glidra open."
                         // Its steps take seconds. iOS only lets an open app show this,
                         // and a call works without it.
                         if self.brain == .phone {
@@ -1301,7 +1302,7 @@ import AVFAudio
         }
         if let fault=missing {
             // Control Center doesn't open the app or show why nothing happened.
-            live.tell(fault == .microphone ? fault.message:"Open Mobile Dive and finish setup first.")
+            live.tell(fault == .microphone ? fault.message:"Open Glidra and finish setup first.")
             throw fault
         }
         try await live.startFromControl(received:received)
@@ -1413,7 +1414,7 @@ extension FlightLive {
         try checkControl(id)
         path.mark(state.stage)
         guard state == .ready else {
-            throw state.fault(afterInstall:false) ?? FlightFault.session("Open Mobile Dive to set up iPhone controls.")
+            throw state.fault(afterInstall:false) ?? FlightFault.session("Open Glidra to set up iPhone controls.")
         }
         Task {await control.prepare()}
         if let pose=await pose,pose.folds {

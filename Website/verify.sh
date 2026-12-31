@@ -1,4 +1,5 @@
 #!/bin/bash
+# Modified for Glidra by @haar09. See NOTICE.
 set -euo pipefail
 cd "$(dirname "$0")"
 python3 - <<'PY'
@@ -19,13 +20,15 @@ for f in ('privacy','index','waitlist'):
  assert not re.search(r'Mac app|\.dmg|\.zip|Dive Flight|Tailscale',text,re.I)
  assert not re.search(r'testflight[.]apple[.]com|itms-beta:',text,re.I)
  if f != 'waitlist':
-  assert text.count('href="/waitlist">Get the beta</a>') == (3 if f == 'index' else 1)
-assert 'name="news" checked' in (root/'waitlist.html').read_text()
-assert 'https://x.com/pallavmac' in (root/'waitlist.html').read_text()
+  assert text.count('href="/waitlist">Beta info</a>') == (3 if f == 'index' else 1)
+ assert 'Glidra' in text and 'https://github.com/haar09/mobile-dive' in text
+ assert 'https://www.instagram.com/halukardaisilo/' in text
+ assert 'https://buymeacoffee.com/halukardaisilo' in text
+ assert not re.search(r'pallav|skydiveios[.]com|mobile-dive[.]web[.]app|<form|/measurement[.]js|/waitlist[.]js',text,re.I)
 assert not any('testflight.apple.com' in p.read_text().lower() for p in root.glob('*.js'))
-assert re.search(r'og:image" content="https://skydiveios.com/([^"]+)"',(root/'index.html').read_text()).group(1) in [p.name for p in root.iterdir()]
+assert re.search(r'og:image" content="https://raw.githubusercontent.com/haar09/mobile-dive/main/Website/public/([^"]+)"',(root/'index.html').read_text()).group(1) in [p.name for p in root.iterdir()]
 # The content security policy blocks both of these.
-assert not any(re.search(r'<style|\sstyle=|<script(?! (?:defer src="/site[.]js"|type="module" src="/(?:waitlist|measurement)[.]js"))',(root/(f+'.html')).read_text()) for f in ('privacy','index','waitlist'))
+assert not any(re.search(r'<style|\sstyle=|<script(?! defer src="/site[.]js")',(root/(f+'.html')).read_text()) for f in ('privacy','index','waitlist'))
 assert sum(p.stat().st_size for p in root.iterdir() if p.suffix in ('.webp','.png','.css','.js','.woff2'))<700_000
 assert json.load(open('firebase.json'))['hosting']['public']=='public'
 PY

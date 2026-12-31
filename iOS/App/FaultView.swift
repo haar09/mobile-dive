@@ -1,3 +1,4 @@
+// Modified for Glidra by @haar09. See NOTICE.
 import SwiftUI
 import UIKit
 
@@ -20,7 +21,7 @@ struct ScreenServiceRepairButton: View {
                 Button("Cancel", role: .cancel) {}
                 Button("Restart once", role: .destructive, action: repair)
             } message: {
-                Text("Mobile Dive checks again first. If the service still won’t respond, it will try one restart. This may interrupt another control session. No call or screen sharing will start.")
+                Text("Glidra checks again first. If the service still won’t respond, it will try one restart. This may interrupt another control session. No call or screen sharing will start.")
             }
     }
 }

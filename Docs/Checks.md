@@ -1,3 +1,4 @@
+<!-- Modified for Glidra by @haar09. See NOTICE. -->
 # Release checks for 1.0 (14)
 
 - 10 simulator UI tests passed with the isolated service model. They cover the pairing guide, missing support, recovery, preparing, the touch target, sign-in entry, voice presentation and answers. The views run without a live sign-in.
@@ -93,7 +94,7 @@ The one-tap test starts on the open phone in the simulator. Before build 21 it r
 
 ## 1.0 (23) answering, staying on the call and hands-off setup
 
-A tester on iPhone Duo couldn’t answer Skydive, and calls ended by themselves. Two causes were in the app. Opening Mobile Dive ended the call, and tapping Skydive’s notification opens Mobile Dive. Every request for permission was also answered no. Another tester couldn’t finish setup until he locked and unlocked his phone, because iOS kept naming another process as the app in front.
+A tester on iPhone Duo couldn’t answer Skydive, and calls ended by themselves. Two causes were in the app. Opening Glidra ended the call, and tapping Skydive’s notification opens Glidra. Every request for permission was also answered no. Another tester couldn’t finish setup until he locked and unlocked his phone, because iOS kept naming another process as the app in front.
 
 Offline tests run the real message handler. Allow gives a yes and nothing runs while a question waits. Don’t Allow, silence, a question taken back, a wrong question’s button and nowhere to ask all give a no. A hangup right after a question is refused, and a written reply goes out unchanged. Fifty setup scenarios cover the stale answer, one that never clears, the download that starts by itself, which failures are tried again and which never are. Fourteen interface tests cover the Allow and reply screens and setup without the download button.
 
@@ -169,7 +170,7 @@ On an iPhone 18 Pro with iOS 27.3, calls started from Control Center, from the a
 
 ## 1.0 (31) Staying in the app
 
-Skydive's instructions said to start at Home, and were sent again after every dropped connection, so a call could leave the app in the middle of a task. They now say to stay in the open app and go Home only when asked. After an answer in Mobile Dive, the app that was in front comes back instead of the Home Screen, and a drag no longer starts on the bottom edge, where iOS takes it for its own way Home.
+Skydive's instructions said to start at Home, and were sent again after every dropped connection, so a call could leave the app in the middle of a task. They now say to stay in the open app and go Home only when asked. After an answer in Glidra, the app that was in front comes back instead of the Home Screen, and a drag no longer starts on the bottom edge, where iOS takes it for its own way Home.
 
 Skydive and the mix can press and hold, for 0.9 to 5 seconds.
 
@@ -236,7 +237,7 @@ Known: it can miss that it is done and repeat a step. Not verified: a real call 
 - A tester's iPhone Duo (iOS 27.4 beta) closed build 43 behind another app. It was the first load of the AI, right after its setup, inside Apple's graphics code. No `catch` sees that.
 - The likely cause: iOS only takes the Neural Engine as a preference. When its compiler fails, iOS says nothing, makes that half ready for another chip and calls it done. On an iPhone 17 Pro this happened in 2 of 3 full setups that began by deleting an earlier one, once in each half (30 seconds instead of 549, 4 instead of 50). With the big half broken, every load ended with iOS closing the app, in front and behind. The Duo's own files can't be seen, so this isn't proven for it.
 - A broken half names no Neural Engine part for its function in Apple's prepared files. The app now looks for that after each half and before each load, and prepares the half again, up to three times. On the iPhone 17 Pro it found a broken half when it opened, repaired it in 57 seconds and worked. Good files for the chips of the iPhone 17 Pro and 18 Pro pass.
-- When setup ends behind another app, the first load waits until Mobile Dive is open. On the iPhone 17 Pro a setup of ten minutes behind Settings ended that way.
+- When setup ends behind another app, the first load waits until Glidra is open. On the iPhone 17 Pro a setup of ten minutes behind Settings ended that way.
 - If the app closes twice while it loads the AI, it stops loading by itself and offers a restart or a new setup. Before, it would have closed again at every start. Checked with a crash on purpose, then a new setup, which worked.
 - Another tester with an early beta of iOS 27.0 couldn't open build 43 at all: Apple's model package names a function that beta lacks. The app never calls it and no longer needs it to open. Not tried on that beta, and it could lack more.
 - MD-31 now leads with a restart. It names Wi-Fi, another VPN or Developer Mode first when the phone's own state points there, and doesn't ask for a restart twice.

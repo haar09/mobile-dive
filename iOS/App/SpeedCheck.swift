@@ -1,3 +1,4 @@
+// Modified for Glidra by @haar09. See NOTICE.
 #if DEBUG
 import SwiftUI
 import UIKit
@@ -276,7 +277,7 @@ struct SpeedCheckView: UIViewControllerRepresentable {
     /// Home, then this app again. The lookups in between run in the background,
     /// which is where a session lives.
     private func trip(_ driver: FlightDriver) async {
-        let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Mobile Dive"
+        let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Glidra"
         var t = now
         note("resolveOwnName", await driver.resolve(name) == Bundle.main.bundleIdentifier)
         note("resolveFirst", spread([now - t]))

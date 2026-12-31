@@ -1,8 +1,9 @@
+// Modified for Glidra by @haar09. See NOTICE.
 import Foundation
 @main enum PolicyChecks {
     static func main()throws {
         UserDefaults.standard.register(defaults: [TypingLayout.preference: TypingLayout.defaultID])
-        for name in ["Clock","Calculator","Safari","Wallet","Passwords","Authenticator","Mobile Dive","1Password","Apple Store"] {
+        for name in ["Clock","Calculator","Safari","Wallet","Passwords","Authenticator","Glidra","1Password","Apple Store"] {
             precondition(FlightPolicy.supports(.open(name)))
         }
         for name in ["","com.example.target","app://link","open\nnotes"] {

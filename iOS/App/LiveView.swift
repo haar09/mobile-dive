@@ -1,3 +1,4 @@
+// Modified for Glidra by @haar09. See NOTICE.
 import AVFAudio
 import SwiftUI
 import UIKit
@@ -217,8 +218,8 @@ struct LiveView: View {
     private var header: some View {
         HStack(spacing: 0) {
             HStack(spacing: 6) {
-                FlightPointer().fill(FlightPalette.ink).frame(width: 17, height: 17).accessibilityHidden(true)
-                Text("Mobile Dive").font(.headline).tracking(-0.3)
+                Image(.glidraMark).resizable().foregroundStyle(FlightPalette.ink).frame(width: 22, height: 22).accessibilityHidden(true)
+                Text("Glidra").font(.headline).tracking(-0.3)
                     .lineLimit(1).minimumScaleFactor(0.72).accessibilityAddTraits(.isHeader)
             }
             Spacer(minLength: 8)
@@ -230,8 +231,8 @@ struct LiveView: View {
                 .padding(.trailing, 10).accessibilityElement(children: .combine).accessibilityLabel("Call time \(elapsed)")
             }
             if idle {
-                ShareLink(item: Maker.site) { Image(systemName: "square.and.arrow.up") }
-                    .buttonStyle(FlightIconButton()).accessibilityLabel("Share Mobile Dive").accessibilityIdentifier("flight.share")
+                ShareLink(item: Maker.github) { Image(systemName: "square.and.arrow.up") }
+                    .buttonStyle(FlightIconButton()).accessibilityLabel("Share Glidra").accessibilityIdentifier("flight.share")
                 tool("Help", "questionmark", id: "flight.help") { sheet = .help }
                 tool("Settings", "gearshape", id: "flight.settings") { sheet = .settings }
                 if canSkip {
@@ -318,7 +319,7 @@ struct LiveView: View {
         switch model.phase {
         case .idle: return micDenied ? "\(model.brain.name) needs to hear you." : model.checked ? "\(model.brain.name) can control this iPhone. The local VPN is off again." : ""
         case .live: return model.controlsPaused ? "Voice and screen sharing are still on. Checking touch controls and the active app." : "Use any app. Come back here to reply or stop."
-        case .waking, .connecting, .testing: return "Keep Mobile Dive open."
+        case .waking, .connecting, .testing: return "Keep Glidra open."
         case .sharing, .stopping: return ""
         }
     }
@@ -537,7 +538,7 @@ private struct MakerPills: View {
         .frame(maxWidth: .infinity, alignment: .leading).dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
     @ViewBuilder private var pills: some View {
-        Link(destination: Maker.x) { pill("Follow me on X") { Image(.xLogo).resizable().frame(width: 12, height: 12) } }.accessibilityIdentifier("flight.x")
+        Link(destination: Maker.instagram) { pill("Instagram") { Image(systemName: "camera").font(.system(size: 13)) } }.accessibilityIdentifier("flight.instagram")
         Link(destination: Maker.coffee) { pill("Buy me a coffee") { Image(systemName: "cup.and.saucer.fill").font(.system(size: 13)) } }.accessibilityIdentifier("flight.coffee")
     }
     private func pill(_ words: LocalizedStringKey, @ViewBuilder icon: () -> some View) -> some View {
@@ -551,7 +552,8 @@ private struct MakerPills: View {
     }
 }
 enum Maker {
-    static let x = URL(string: "https://x.com/pallavmac")!
-    static let coffee = URL(string: "https://buymeacoffee.com/pallavag")!
-    static let site = URL(string: "https://skydiveios.com")!
+    static let instagram = URL(string: "https://www.instagram.com/halukardaisilo/")!
+    static let coffee = URL(string: "https://buymeacoffee.com/halukardaisilo")!
+    static let github = URL(string: "https://github.com/haar09/mobile-dive")!
+    static let privacy = github.appendingPathComponent("blob/main/Docs/Privacy.md")
 }

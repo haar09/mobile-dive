@@ -1,3 +1,4 @@
+// Modified for Glidra by @haar09. See NOTICE.
 import Foundation
 #if os(iOS)
 import UIKit
@@ -62,7 +63,7 @@ enum SessionStep: Equatable { case failed, success, review }
             do { try await Task.sleep(for: retryDelay) } catch { return }
             guard let self, !Task.isCancelled else {return}
             self.reportedOutage = true
-            self.issue("Controls are still paused. Return to Mobile Dive to end the call and check controls.")
+            self.issue("Controls are still paused. Return to Glidra to end the call and check controls.")
         }
     }
     func issue(_ text: String) {
@@ -110,7 +111,7 @@ extension SessionNotices {
                 if question { desk.asked() }
             case .issue(let message):
                 key = "issue"
-                content.title = "Mobile Dive"
+                content.title = "Glidra"
                 content.body = message
             }
             content.threadIdentifier = "mobile-dive-live"

@@ -1,3 +1,4 @@
+// Modified for Glidra by @haar09. See NOTICE.
 import Foundation
 import Darwin
 import dnssd
@@ -71,7 +72,7 @@ enum FlightPort {
 
 /// All state is confined to one queue, which also delivers every callback.
 private final class PortSearch: @unchecked Sendable {
-    private let queue = DispatchQueue(label: "Mobile Dive • pairing port")
+    private let queue = DispatchQueue(label: "Glidra • pairing port")
     private let loopback = if_nametoindex("lo0")
     private var refs = [DNSServiceRef]()
     private var hints = FlightPort.Hints()

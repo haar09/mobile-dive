@@ -1,3 +1,4 @@
+// Modified for Glidra by @haar09. See NOTICE.
 import Foundation
 
 /// One step as the model on this phone writes it: a sentence about what it
@@ -263,7 +264,7 @@ struct MindTrail {
     /// Short sentences about the call itself, in English.
     static func reads(_ words: String) -> Whole {
         let plain = words.lowercased().filter { $0.isLetter || $0 == " " }.split(separator: " ").joined(separator: " ")
-        if ["hang up", "end the call", "end call", "stop the call", "goodbye", "bye", "bye bye", "stop listening", "stop mobile dive"].contains(plain) { return .hangUp }
+        if ["hang up", "end the call", "end call", "stop the call", "goodbye", "bye", "bye bye", "stop listening", "stop glidra", "stop mobile dive"].contains(plain) { return .hangUp }
         let stops = ["stop", "stop it", "stop that", "no stop", "no no", "cancel", "cancel that", "never mind", "nevermind", "forget it"]
         if stops.contains(plain) { return .stop }
         // "Tap on the letter A. No, stop."

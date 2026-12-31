@@ -1,3 +1,4 @@
+# Modified for Glidra by @haar09. See NOTICE.
 """Local inspection only. Never log device IDs, profile bytes or signing identities."""
 import json,plistlib,subprocess,sys
 from pathlib import Path
@@ -18,6 +19,12 @@ def verify(b,identifier):
     run('codesign','--verify','--deep','--strict',b)
     i=plistlib.loads((b/'Info.plist').read_bytes())
     assert i['CFBundleIdentifier']==identifier
+    assert i['CFBundleDisplayName']==('Glidra Local' if b==route else 'Glidra')
+    if b==root:
+        repo=Path(__file__).resolve().parents[2]
+        assert (root/'NOTICE.txt').read_bytes()==(repo/'NOTICE').read_bytes()
+        for license in (repo/'iOS/App').glob('*.txt'):
+            assert (root/license.name).read_bytes()==license.read_bytes()
     assert ('NSCameraUsageDescription' in i)==(b==root)
     if int(i['CFBundleVersion'])>=6:
         assert i['UIDeviceFamily']==[1]

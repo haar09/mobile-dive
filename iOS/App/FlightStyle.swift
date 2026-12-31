@@ -1,3 +1,4 @@
+// Modified for Glidra by @haar09. See NOTICE.
 import SwiftUI
 
 /// Paper and ink. The cloud is the only thing with color of its own.
@@ -63,57 +64,6 @@ struct FlightIconButton: ButtonStyle {
     }
 }
 
-/// Soft tip and an asymmetric, rounded notch. This same silhouette is used at
-/// wordmark size and in the voice visualization.
-struct FlightPointer: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: 0.04, y: 0.33))
-        p.addCurve(
-            to: CGPoint(x: 0.34, y: 0.035), control1: CGPoint(x: -0.03, y: 0.1),
-            control2: CGPoint(x: 0.104, y: -0.045))
-        p.addLine(to: CGPoint(x: 0.845, y: 0.24))
-        p.addCurve(
-            to: CGPoint(x: 0.86, y: 0.62), control1: CGPoint(x: 1.045, y: 0.306),
-            control2: CGPoint(x: 1.03, y: 0.563))
-        p.addLine(to: CGPoint(x: 0.739, y: 0.653))
-        p.addQuadCurve(to: CGPoint(x: 0.645, y: 0.752), control: CGPoint(x: 0.659, y: 0.674))
-        p.addLine(to: CGPoint(x: 0.616, y: 0.857))
-        p.addCurve(
-            to: CGPoint(x: 0.232, y: 0.844), control1: CGPoint(x: 0.561, y: 1.045),
-            control2: CGPoint(x: 0.303, y: 1.037))
-        p.closeSubpath()
-        return p.applying(
-            CGAffineTransform(translationX: rect.minX, y: rect.minY).scaledBy(x: rect.width, y: rect.height))
-    }
-}
-
-/// Six arcs with softened joins.
-private struct CloudShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        // The lobes reach past the ring they sit on, so stay inside the frame.
-        let rect = rect.insetBy(dx: rect.width * 0.035, dy: rect.height * 0.035)
-        let turn = CGFloat.pi / 3
-        func point(_ angle: CGFloat, _ r: CGFloat) -> CGPoint {
-            CGPoint(
-                x: rect.midX + rect.width * r * cos(angle),
-                y: rect.midY + rect.height * r * sin(angle))
-        }
-        for n in 0..<6 {
-            let a = CGFloat(n) * turn + 0.14
-            let start = point(a - turn * 0.45, 0.457)
-            if n == 0 { p.move(to: start) }
-            p.addCurve(
-                to: point(a + turn * 0.45, 0.457),
-                control1: point(a - 0.247, 0.555), control2: point(a + 0.247, 0.555))
-            p.addQuadCurve(to: point(a + turn * 0.55, 0.457), control: point(a + turn * 0.5, 0.444))
-        }
-        p.closeSubpath()
-        return p
-    }
-}
-
 /// A slow, slight float for a cloud at rest. It moves the finished drawing, so the glass isn't redrawn.
 struct FlightBob: ViewModifier {
     let on: Bool
@@ -150,14 +100,22 @@ struct FlightCloud: View {
             GeometryReader { geo in
                 let side = min(geo.size.width, geo.size.height)
                 ZStack {
-                    CloudShape().fill(sky(wave, power).shadow(.inner(color: .white.opacity(0.55), radius: side * 0.045, y: side * 0.02)))
+                    Image(.glidraCloud).resizable()
+                        .overlay {
+                            if !still {
+                                Rectangle().fill(sky(wave, power))
+                                    .opacity(0.26).mask(Image(.glidraCloud).resizable())
+                            }
+                        }
                     Group {
                         if let symbol {
                             Image(systemName: symbol).font(.system(size: side * 0.36, weight: .semibold)).foregroundStyle(.white)
                         } else {
-                            FlightPointer().fill(.white).frame(width: side * 0.38, height: side * 0.38)
+                            Image(.glidraCursor).resizable().foregroundStyle(.white)
+                                .frame(width: side, height: side)
                         }
                     }
+                    .shadow(color: .blue.opacity(0.45), radius: side * 0.025, y: side * 0.036)
                 }
                 .frame(width: side, height: side)
                 .scaleEffect(reduced ? 1 : 1 + 0.104 * power + 0.012 * wave)

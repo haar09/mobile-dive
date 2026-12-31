@@ -1,4 +1,5 @@
 #!/bin/bash
+# Modified for Glidra by @haar09. See NOTICE.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 # Full, interaction-driven suite: bash Tests/Flight/run.sh
@@ -34,7 +35,8 @@ cp iOS/App/{App,Brain,OnPhonePage,RouterSetup,RouterModels,YourAIPage,AdvancedPa
 cp iOS/App/{CallControl.swift,CallStage.swift,TypingLayout.swift,KeyboardLayouts.json,Voice*.swift,*.metal} "$d/App/"
 sed -n '/^enum SoloPhase /p' iOS/App/Consent.swift > "$d/App/Phase.swift"
 grep -q 'enum SoloPhase' "$d/App/Phase.swift"
-cp -R iOS/App/Assets.xcassets "$d/App/"
+cp -R iOS/App/Assets.xcassets iOS/App/*.txt "$d/App/"
+cp NOTICE "$d/App/NOTICE.txt"
 python3 - "$d" <<'PY'
 import sys,pathlib
 p=pathlib.Path(sys.argv[1])

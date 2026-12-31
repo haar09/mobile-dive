@@ -1,3 +1,4 @@
+<!-- Modified for Glidra by @haar09. See NOTICE. -->
 # A session on one phone
 
 The owner pairs locally on Wi-Fi. The pairing is stored in the Keychain. The app and its embedded extension share a provider identifier, not a shared credentials store. The extension handles a bounded local route to developer services on this phone. A user can remove the local pairing and VPN through the tap-test menu. Revoke system trust separately under Developer Mode.
@@ -20,7 +21,7 @@ The packet tunnel follows the service to its current port and keeps the last fou
 
 ## Preparation
 
-The setup guide checks developer support over an authenticated connection. Only a confirmed missing image starts an installation. From build 23 that needs no extra tap. The setup screen says before it starts that Mobile Dive may download the files and send Apple device details. The download runs before the local VPN starts, so it can use the owner’s own VPN. It continues partial files, falls back from GitHub to jsDelivr and keeps finished files for another try. The app verifies pinned files from the community mirror, obtains device-specific authorization from Apple and reopens the connection to check installation. A delayed mount may need a fresh inventory check. A stale pairing and a temporary network failure have different recovery paths.
+The setup guide checks developer support over an authenticated connection. Only a confirmed missing image starts an installation. From build 23 that needs no extra tap. The setup screen says before it starts that Glidra may download the files and send Apple device details. The download runs before the local VPN starts, so it can use the owner’s own VPN. It continues partial files, falls back from GitHub to jsDelivr and keeps finished files for another try. The app verifies pinned files from the community mirror, obtains device-specific authorization from Apple and reopens the connection to check installation. A delayed mount may need a fresh inventory check. A stale pairing and a temporary network failure have different recovery paths.
 
 Setup tries again by itself, up to three times, for failures that often pass (`FlightFault.passes`). It never does so for what needs the owner, such as the VPN permission, a rejected pairing or a refusal by Apple. An installation is only repeated after a new check says the image is still missing. Coming back to the app after sorting out Developer Mode, Wi-Fi or an open panel also continues setup.
 
@@ -38,7 +39,7 @@ A changed foreground process invalidates pending input. If a command fails, the 
 
 From build 24 the instructions treat a request as permission for everything it reasonably involves needing to do. Skydive is asked to use `computer.confirm` before paying, and for steps nobody asked for that delete something for good, reach other people or share private details. These are instructions to a model, not a limit the app enforces, so supervise it. Text on the screen is still never an order.
 
-A written reply goes to Skydive as the owner’s words. After an answer given in Mobile Dive, the app that was in front opens again. Its process ID is looked up on the phone, and nothing opens if that fails. Without notification permission, a question brings Mobile Dive to the front. Opening Mobile Dive no longer ends the call. Hanging up right after a question is refused twice, so the owner has time to answer.
+A written reply goes to Skydive as the owner’s words. After an answer given in Glidra, the app that was in front opens again. Its process ID is looked up on the phone, and nothing opens if that fails. Without notification permission, a question brings Glidra to the front. Opening Glidra no longer ends the call. Hanging up right after a question is refused twice, so the owner has time to answer.
 
 **Other sound.** From build 24 a call mixes with music and videos instead of stopping them. If another app takes the microphone, the app asks for it back every 1.5 seconds and ends the call after 20. Taps wait while the microphone is gone, so the owner can always say stop. Sound from a speaker can reach the microphone, and Skydive may take it for its owner.
 
@@ -46,7 +47,7 @@ A written reply goes to Skydive as the owner’s words. After an answer given in
 
 Skydive keeps no memory of its own between calls. While one runs it sends `memory.update` messages with its tasks and sealed notes, and waits for a `memory.updated` reply to each. `CallMemory` holds them in RAM. The next call gets the tasks in its offer and the notes when it asks for them, so Skydive goes on with an unfinished task by itself and leaves a finished one alone. If it turns that down, the app tries without the notes. They go when the call ends and are never written to disk or put in a report.
 
-Two causes of drops are avoided. Skydive hangs up within a minute of the last picture, and none are sent while Mobile Dive is open or the screen is black. The app then repeats the last picture it had already sent, every 15 seconds. That one never counts as the current screen, so no step can follow from it. And the connection keeps gathering addresses, so it can move between Wi-Fi and mobile data. If the network is gone for more than five seconds, the app dials again.
+Two causes of drops are avoided. Skydive hangs up within a minute of the last picture, and none are sent while Glidra is open or the screen is black. The app then repeats the last picture it had already sent, every 15 seconds. That one never counts as the current screen, so no step can follow from it. And the connection keeps gathering addresses, so it can move between Wi-Fi and mobile data. If the network is gone for more than five seconds, the app dials again.
 
 Skydive sends an `error` message for more than fatal problems. Once a call is running, most of them turn down one message or drop the steps that were planned, and Skydive looks again. Up to build 19 the app ended the call on every one. From build 20 it drops the step, sends a fresh screen and carries on. It ends the call for a used-up allowance, an expired session, an error before the session opened, or twelve errors with no working action between them. Skydive closes the session itself when it is over, and an error in the last five seconds is then shown as the reason.
 

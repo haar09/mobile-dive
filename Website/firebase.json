@@ -10,7 +10,12 @@
     "ignore": [
       "firebase.json",
       "**/.*",
-      "**/node_modules/**"
+      "**/node_modules/**",
+      "updates/**",
+      "measurement.js",
+      "waitlist.js",
+      "mobile-dive-32.jpg",
+      "cloud.png"
     ],
     "headers": [
       {

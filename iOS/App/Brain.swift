@@ -1,3 +1,4 @@
+// Modified for Glidra by @haar09. See NOTICE.
 import Foundation
 
 /// Who runs the phone.
@@ -16,7 +17,7 @@ enum Brain: String, CaseIterable, Sendable {
     /// Mobile Dive takes the steps itself, instead of Skydive.
     var own: Bool { self != .skydive }
     /// What the app calls it in a sentence or on a button.
-    var name: String { own ? "Mobile Dive" : "Skydive" }
+    var name: String { own ? "Glidra" : "Skydive" }
     /// What a call needs first: an account, or the model made ready.
     var account: String {
         switch self {

@@ -1,3 +1,4 @@
+// Modified for Glidra by @haar09. See NOTICE.
 import Foundation
 import MetricKit
 import UIKit
@@ -97,7 +98,7 @@ enum MindLog {
         let disk = try? URL.homeDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
         let state = UIDevice.current.batteryState, battery = Int((UIDevice.current.batteryLevel * 100).rounded())
         var head = [
-            "MOBILE DIVE DEBUG REPORT",
+            "GLIDRA DEBUG REPORT",
             FlightReport.heading(fault), FlightReport.device,
             "Made: \(Date().formatted(.iso8601))",
             "AI: \(Brain.chosen.title). \(PhoneMind.shared.facts)",

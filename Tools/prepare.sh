@@ -1,4 +1,5 @@
 #!/bin/bash
+# Modified for Glidra by @haar09. See NOTICE.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 repo="$PWD"
@@ -8,6 +9,7 @@ vendor="$repo/iOS/Vendor"
 bash Tools/prepare-media.sh
 mkdir -p "$src" "$d/engine"
 rsync -a --delete iOS/App/ "$src/App/"
+cp NOTICE "$src/App/NOTICE.txt"
 rsync -a --delete iOS/Route/ "$src/Route/"
 rsync -a --delete iOS/Controls/ "$src/Controls/"
 rsync -a --delete --exclude .build --exclude .swiftpm iOS/Voice/ "$src/Voice/"

@@ -1,3 +1,4 @@
+// Modified for Glidra by @haar09. See NOTICE.
 #if !targetEnvironment(simulator)
 #error("Never build the isolated Flight doubles on a device")
 #endif
@@ -108,7 +109,7 @@ enum RouterProbe {
     func test() async { tested = "Works · 4.1 s a step" }
 }
 enum MindDownload { static let bytes = 2_633_581_821 }
-enum MindReport { static func text() -> String { "MOBILE DIVE DEBUG REPORT" } }
+enum MindReport { static func text() -> String { "GLIDRA DEBUG REPORT" } }
 enum MindLog { static func add(_ words: String) {}; static func woke() {} }
 @MainActor final class CrashNotes { static let shared = CrashNotes(); func listen() {} }
 
