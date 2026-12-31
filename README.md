@@ -8,7 +8,7 @@
 
 Glidra is an independent fork of [Mobile Dive](https://github.com/PallavAg/mobile-dive), maintained by [@haar09](https://github.com/haar09). Follow [@halukardaisilo on Instagram](https://www.instagram.com/halukardaisilo/) or [buy me a coffee](https://buymeacoffee.com/halukardaisilo).
 
-The iPhone beta is private. There is no public TestFlight link yet.
+**iPhone beta** · [Glidra on TestFlight](https://testflight.apple.com/join/afyR6EE5). Build 38 was submitted for external review. New testers can join once Apple approves a build and places are available.
 
 ## First call
 
