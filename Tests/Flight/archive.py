@@ -21,6 +21,15 @@ def verify(b,identifier):
     assert i['CFBundleIdentifier']==identifier
     assert i['CFBundleDisplayName']==('Glidra Local' if b==route else 'Glidra')
     if b==root:
+        # Clear and tinted icons use the mono stack. A flattened PNG loses the cursor layer.
+        icon = i['CFBundleIcons']['CFBundlePrimaryIcon']['CFBundleIconName']
+        assert icon == 'AppIcon'
+        assets = json.loads(run('xcrun', 'assetutil', '--info', root/'Assets.car'))
+        for appearance in ('UIAppearanceLight', 'UIAppearanceDark', 'ISAppearanceTintable'):
+            layers = {(a.get('AssetType'), a.get('Name')) for a in assets if a.get('Appearance') == appearance}
+            assert ('IconImageStack', icon) in layers, appearance
+            for layer in ('Sky', 'Touch'):
+                assert ('IconGroup', f'{icon}/{layer}') in layers, (appearance, layer)
         repo=Path(__file__).resolve().parents[2]
         assert (root/'NOTICE.txt').read_bytes()==(repo/'NOTICE').read_bytes()
         for license in (repo/'iOS/App').glob('*.txt'):
